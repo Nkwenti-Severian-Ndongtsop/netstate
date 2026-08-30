@@ -56,7 +56,10 @@ fn cmd_validate(path: &std::path::Path) -> Result<(), NetstateError> {
     }
 
     if errors.is_empty() {
-        tracing::info!("validation passed: {} groups, 0 errors", server_config.groups.len());
+        tracing::info!(
+            "validation passed: {} groups, 0 errors",
+            server_config.groups.len()
+        );
         println!("Validation passed.");
         Ok(())
     } else {

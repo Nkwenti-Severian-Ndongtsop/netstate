@@ -8,10 +8,7 @@ use std::fmt;
 #[derive(Debug)]
 pub enum ApiError {
     /// The API endpoint could not be reached (DNS, TLS, connection refused).
-    ConnectionFailed {
-        url: String,
-        source: reqwest::Error,
-    },
+    ConnectionFailed { url: String, source: reqwest::Error },
 
     /// The API returned a non-success HTTP status.
     HttpError {
@@ -35,10 +32,7 @@ pub enum ApiError {
     },
 
     /// The API response could not be parsed.
-    ResponseParseError {
-        url: String,
-        details: String,
-    },
+    ResponseParseError { url: String, details: String },
 
     /// A timeout occurred while waiting for the API.
     Timeout { url: String, duration_secs: u64 },
@@ -67,7 +61,11 @@ impl fmt::Display for ApiError {
                  help: consult the NetBird API documentation for the expected \
                  request format and status codes."
             ),
-            Self::AuthFailed { url, status, detail } => write!(
+            Self::AuthFailed {
+                url,
+                status,
+                detail,
+            } => write!(
                 f,
                 "authentication failed for {url}\n  \
                  status: {status}\n  \

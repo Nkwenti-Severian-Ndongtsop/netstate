@@ -8,7 +8,7 @@ use crate::config::errors::ConfigError;
 /// Loaded from `netstate.config.json` (or a custom path). Controls
 /// which resources are managed, how manual changes are handled, and
 /// the NetBird API endpoint.
-#[derive(Debug, Deserialize, Clone)]
+#[derive(Debug, Deserialize, Clone, Default)]
 pub struct ToolConfig {
     #[serde(default, rename = "manualChanges")]
     pub manual_changes: ManualChangesConfig,
@@ -55,16 +55,6 @@ fn default_mode() -> String {
     "review".to_string()
 }
 
-impl Default for ToolConfig {
-    fn default() -> Self {
-        Self {
-            manual_changes: ManualChangesConfig::default(),
-            resources: Vec::new(),
-            netbird: NetbirdConfig::default(),
-        }
-    }
-}
-
 /// Load tool configuration from the given JSON path.
 ///
 /// Falls back to defaults if the file is missing or malformed — a
@@ -95,4 +85,67 @@ pub fn load(path: &Path) -> Result<ToolConfig, ConfigError> {
 
     tracing::debug!(?config, "loaded tool config");
     Ok(config)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+    use tempfile::TempDir;
+
+    #[test]
+    fn default_config() {
+        let cfg = ToolConfig::default();
+        assert_eq!(cfg.manual_changes.mode, "review");
+        assert!(cfg.resources.is_empty());
+        assert!(cfg.netbird.management_url.is_none());
+        assert!(cfg.netbird.api_token.is_none());
+    }
+
+    #[test]
+    fn load_valid_config() {
+        let dir = TempDir::new().unwrap();
+        let path = dir.path().join("netstate.config.json");
+        fs::write(
+            &path,
+            r#"{"manualChanges":{"mode":"reject"},"resources":["group","peer"],"netbird":{"managementUrl":"https://api.netbird.io"}}"#,
+        ).unwrap();
+
+        let cfg = load(&path).unwrap();
+        assert_eq!(cfg.manual_changes.mode, "reject");
+        assert_eq!(cfg.resources, vec!["group", "peer"]);
+        assert_eq!(
+            cfg.netbird.management_url,
+            Some("https://api.netbird.io".to_string())
+        );
+    }
+
+    #[test]
+    fn load_missing_file_returns_defaults() {
+        let cfg = load(Path::new("/nonexistent/config.json")).unwrap();
+        assert_eq!(cfg.manual_changes.mode, "review");
+        assert!(cfg.resources.is_empty());
+    }
+
+    #[test]
+    fn load_invalid_json_returns_parse_error() {
+        let dir = TempDir::new().unwrap();
+        let path = dir.path().join("bad.json");
+        fs::write(&path, "{ invalid json }").unwrap();
+
+        let err = load(&path).unwrap_err();
+        assert!(matches!(err, ConfigError::ParseError { .. }));
+    }
+
+    #[test]
+    fn load_partial_config_uses_defaults() {
+        let dir = TempDir::new().unwrap();
+        let path = dir.path().join("partial.json");
+        fs::write(&path, r#"{"resources":["group"]}"#).unwrap();
+
+        let cfg = load(&path).unwrap();
+        assert_eq!(cfg.manual_changes.mode, "review");
+        assert_eq!(cfg.resources, vec!["group"]);
+        assert!(cfg.netbird.management_url.is_none());
+    }
 }

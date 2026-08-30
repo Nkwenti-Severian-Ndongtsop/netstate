@@ -9,9 +9,8 @@ pub fn render_logo() -> String {
     static ANSI_SHADOW: &str = include_str!("assets/ansi_shadow.flf");
 
     let font = if !ANSI_SHADOW.trim().is_empty() {
-        FIGfont::from_content(ANSI_SHADOW).unwrap_or_else(|_| {
-            FIGfont::standard().expect("bundled figlet standard font missing")
-        })
+        FIGfont::from_content(ANSI_SHADOW)
+            .unwrap_or_else(|_| FIGfont::standard().expect("bundled figlet standard font missing"))
     } else {
         FIGfont::standard().expect("bundled figlet standard font missing")
     };

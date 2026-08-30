@@ -35,8 +35,7 @@ pub fn print(config: &ToolConfig) {
     println!();
     println!(
         "        {}",
-        "─────────────────────────────────────────────"
-            .truecolor(DIM.0, DIM.1, DIM.2)
+        "─────────────────────────────────────────────".truecolor(DIM.0, DIM.1, DIM.2)
     );
 
     // Stats block
@@ -49,7 +48,10 @@ pub fn print(config: &ToolConfig) {
         println!(
             "        {}   {}",
             "│".truecolor(DIM.0, DIM.1, DIM.2),
-            format!("{}", config.resources.join("  ·  "))
+            config
+                .resources
+                .join("  ·  ")
+                .to_string()
                 .truecolor(GREEN.0, GREEN.1, GREEN.2)
         );
     }
@@ -68,8 +70,7 @@ pub fn print(config: &ToolConfig) {
     // Separator
     println!(
         "        {}",
-        "─────────────────────────────────────────────"
-            .truecolor(DIM.0, DIM.1, DIM.2)
+        "─────────────────────────────────────────────".truecolor(DIM.0, DIM.1, DIM.2)
     );
 
     // Creator credit
