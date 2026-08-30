@@ -19,6 +19,7 @@ pub struct ToolConfig {
     pub resources: Vec<String>,
 
     #[serde(default)]
+    #[allow(dead_code)]
     pub netbird: NetbirdConfig,
 }
 

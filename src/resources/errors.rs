@@ -4,6 +4,7 @@ use std::fmt;
 ///
 /// These cover issues with resource definitions (invalid names,
 /// missing references, schema violations) — not API or config problems.
+#[allow(dead_code)]
 #[derive(Debug)]
 pub enum ResourceError {
     /// A resource name violates naming rules.

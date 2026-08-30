@@ -54,7 +54,7 @@ pub fn print(config: &ToolConfig) {
     );
     println!(
         "        {}",
-        "created by Nkwenti Severian N.".truecolor(DIM.0, DIM.1, DIM.2)
+        "created by Nkwenti Severian N.".truecolor(GRAY.0, GRAY.1, GRAY.2)
     );
     println!();
 }

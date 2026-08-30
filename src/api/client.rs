@@ -8,12 +8,14 @@ use crate::config::tool::NetbirdConfig;
 /// Responsible for fetching live state and pushing create/update/delete
 /// calls. Does not handle diffing or state tracking — those live in
 /// their own modules.
+#[allow(dead_code)]
 pub struct NetBirdClient {
     http: Client,
     base_url: String,
     token: Option<String>,
 }
 
+#[allow(dead_code)]
 impl NetBirdClient {
     /// Create a new client from the tool config's `netbird` section.
     ///

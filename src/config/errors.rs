@@ -4,6 +4,7 @@ use std::fmt;
 ///
 /// These cover failures during YAML/JSON parsing, missing files,
 /// and invalid field values in config files.
+#[allow(dead_code)]
 #[derive(Debug)]
 pub enum ConfigError {
     /// The config file could not be found at the specified path.

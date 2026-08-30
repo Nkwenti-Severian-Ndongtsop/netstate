@@ -4,6 +4,7 @@ use std::fmt;
 ///
 /// These cover network failures, authentication issues, and
 /// unexpected API responses — not resource validation or config problems.
+#[allow(dead_code)]
 #[derive(Debug)]
 pub enum ApiError {
     /// The API endpoint could not be reached (DNS, TLS, connection refused).
