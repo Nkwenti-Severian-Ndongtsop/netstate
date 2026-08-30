@@ -1,0 +1,11 @@
+groups:
+  - name: ""
+    description: Empty name should fail
+
+  - name: "has spaces"
+    description: Spaces should fail
+
+  - name: "valid-group"
+    description: This is fine
+    peers:
+      - peer-1

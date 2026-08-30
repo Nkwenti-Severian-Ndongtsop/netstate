@@ -1,0 +1,15 @@
+groups:
+  - name: prod-servers
+    description: Production servers
+    peers:
+      - web-01
+      - web-02
+
+  - name: staging-servers
+    description: Staging environment servers
+    peers:
+      - staging-01
+
+  - name: prod-servers
+    description: Duplicate name for testing
+    peers: []
