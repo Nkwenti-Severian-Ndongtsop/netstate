@@ -1,0 +1,103 @@
+use std::fmt;
+
+/// NetBird API client errors.
+///
+/// These cover network failures, authentication issues, and
+/// unexpected API responses — not resource validation or config problems.
+#[derive(Debug)]
+pub enum ApiError {
+    /// The API endpoint could not be reached (DNS, TLS, connection refused).
+    ConnectionFailed {
+        url: String,
+        source: reqwest::Error,
+    },
+
+    /// The API returned a non-success HTTP status.
+    HttpError {
+        method: String,
+        url: String,
+        status: u16,
+        body: String,
+    },
+
+    /// Authentication failed (invalid or missing API token).
+    AuthFailed {
+        url: String,
+        status: u16,
+        detail: String,
+    },
+
+    /// The requested resource was not found on the API.
+    NotFound {
+        resource_kind: String,
+        resource_id: String,
+    },
+
+    /// The API response could not be parsed.
+    ResponseParseError {
+        url: String,
+        details: String,
+    },
+
+    /// A timeout occurred while waiting for the API.
+    Timeout { url: String, duration_secs: u64 },
+}
+
+impl fmt::Display for ApiError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::ConnectionFailed { url, source } => write!(
+                f,
+                "failed to connect to NetBird API at {url}\n  \
+                 error: {source}\n  \
+                 help: check that the management URL is correct and reachable \
+                 from this network. Verify TLS certificates if applicable."
+            ),
+            Self::HttpError {
+                method,
+                url,
+                status,
+                body,
+            } => write!(
+                f,
+                "API request failed: {method} {url}\n  \
+                 status: {status}\n  \
+                 response: {body}\n  \
+                 help: consult the NetBird API documentation for the expected \
+                 request format and status codes."
+            ),
+            Self::AuthFailed { url, status, detail } => write!(
+                f,
+                "authentication failed for {url}\n  \
+                 status: {status}\n  \
+                 detail: {detail}\n  \
+                 help: verify your API token is valid and not expired. Set it via \
+                 the NETBIRD_API_TOKEN environment variable or in netstate.config.json."
+            ),
+            Self::NotFound {
+                resource_kind,
+                resource_id,
+            } => write!(
+                f,
+                "{resource_kind} '{resource_id}' not found on NetBird API\n  \
+                 help: ensure the resource exists in your NetBird organization. \
+                 If it was recently created, it may take a moment to appear."
+            ),
+            Self::ResponseParseError { url, details } => write!(
+                f,
+                "failed to parse API response from {url}\n  \
+                 details: {details}\n  \
+                 help: the API may have returned an unexpected format. This could \
+                 indicate an API version mismatch."
+            ),
+            Self::Timeout { url, duration_secs } => write!(
+                f,
+                "request to {url} timed out after {duration_secs}s\n  \
+                 help: the NetBird API may be temporarily unavailable. \
+                 Try again in a moment, or increase the timeout."
+            ),
+        }
+    }
+}
+
+impl std::error::Error for ApiError {}

@@ -1,0 +1,69 @@
+mod render;
+
+use owo_colors::OwoColorize;
+
+use crate::config::tool::ToolConfig;
+use render::render_logo;
+
+/// Colors from the NetBird brand palette.
+const ORANGE: (u8, u8, u8) = (249, 115, 22);
+const GRAY: (u8, u8, u8) = (139, 148, 158);
+const DIM: (u8, u8, u8) = (33, 38, 45);
+const WHITE: (u8, u8, u8) = (230, 237, 243);
+const GREEN: (u8, u8, u8) = (63, 185, 80);
+const BADGE_BG: (u8, u8, u8) = (28, 35, 51);
+const BADGE_FG: (u8, u8, u8) = (121, 192, 255);
+
+/// Display the startup banner with tool version, managed resources,
+/// and current manual-changes mode. Always shown before any command output.
+pub fn print(config: &ToolConfig) {
+    let version = env!("CARGO_PKG_VERSION");
+
+    println!("{}", render_logo());
+    println!(
+        "        {}",
+        "declarative state reconciliation for NetBird"
+            .truecolor(GRAY.0, GRAY.1, GRAY.2)
+    );
+    println!(
+        "        {}",
+        "────────────────────────────────────────────"
+            .truecolor(DIM.0, DIM.1, DIM.2)
+    );
+
+    stat_line("version", version);
+
+    if config.resources.is_empty() {
+        stat_line("resources", "none configured");
+    } else {
+        stat_line("resources", &format!("{} tracked", config.resources.len()));
+        println!(
+            "        {}",
+            format!("  ({})", config.resources.join(" · "))
+                .truecolor(GREEN.0, GREEN.1, GREEN.2)
+        );
+    }
+
+    println!(
+        "        {} {:<10} {}",
+        "◆".truecolor(ORANGE.0, ORANGE.1, ORANGE.2),
+        "mode".truecolor(GRAY.0, GRAY.1, GRAY.2),
+        format!(" {} ", config.manual_changes.mode)
+            .truecolor(BADGE_FG.0, BADGE_FG.1, BADGE_FG.2)
+            .on_truecolor(BADGE_BG.0, BADGE_BG.1, BADGE_BG.2)
+    );
+    println!(
+        "        {}",
+        "created by Nkwenti Severian N.".truecolor(DIM.0, DIM.1, DIM.2)
+    );
+    println!();
+}
+
+fn stat_line(label: &str, value: &str) {
+    println!(
+        "        {} {:<10} {}",
+        "◆".truecolor(ORANGE.0, ORANGE.1, ORANGE.2),
+        label.truecolor(GRAY.0, GRAY.1, GRAY.2),
+        value.truecolor(WHITE.0, WHITE.1, WHITE.2)
+    );
+}
