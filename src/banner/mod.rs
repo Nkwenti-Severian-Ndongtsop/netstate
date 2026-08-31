@@ -15,10 +15,23 @@ const BADGE_BG: (u8, u8, u8) = (28, 35, 51);
 const BADGE_FG: (u8, u8, u8) = (121, 192, 255);
 const CYAN: (u8, u8, u8) = (34, 211, 238);
 
+/// Build-time configurable version.
+/// Set `NETSTATE_VERSION` env var at compile time to override the default.
+fn build_version() -> &'static str {
+    option_env!("NETSTATE_VERSION").unwrap_or(env!("CARGO_PKG_VERSION"))
+}
+
+/// Build-time configurable creator name.
+/// Set `NETSTATE_CREATOR` env var at compile time to override the default.
+fn build_creator() -> &'static str {
+    option_env!("NETSTATE_CREATOR").unwrap_or("Nkwenti Severian N.")
+}
+
 /// Display the startup banner with tool version, managed resources,
 /// and current manual-changes mode. Always shown before any command output.
 pub fn print(config: &ToolConfig) {
-    let version = env!("CARGO_PKG_VERSION");
+    let version = build_version();
+    let creator = build_creator();
 
     // Logo
     println!("{}", render_logo());
@@ -78,7 +91,7 @@ pub fn print(config: &ToolConfig) {
         "        {} {} {}",
         "◆".truecolor(ORANGE.0, ORANGE.1, ORANGE.2),
         "created by".truecolor(GRAY.0, GRAY.1, GRAY.2),
-        "Nkwenti Severian N."
+        creator
             .truecolor(ORANGE.0, ORANGE.1, ORANGE.2)
             .bold()
     );
