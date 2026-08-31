@@ -64,7 +64,6 @@ fn cmd_validate(path: &std::path::Path) -> Result<(), NetstateError> {
         Ok(())
     } else {
         let count = errors.len();
-        tracing::error!(count, "validation failed");
         Err(NetstateError::ValidationFailed { count })
     }
 }

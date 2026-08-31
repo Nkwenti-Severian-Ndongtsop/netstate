@@ -10,7 +10,6 @@ fn main() {
     logging::init();
 
     if let Err(e) = cli::run() {
-        tracing::error!("{e}");
         eprintln!("error: {e}");
         std::process::exit(1);
     }
