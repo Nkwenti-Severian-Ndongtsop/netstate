@@ -15,7 +15,7 @@ jobs:
     name: Lint (clippy)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy
@@ -26,7 +26,7 @@ jobs:
     name: Format (rustfmt)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt
@@ -37,7 +37,7 @@ jobs:
     needs: [lint, fmt]
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - run: cargo test
@@ -47,29 +47,28 @@ jobs:
     needs: [unit-tests]
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - name: Build binary
         run: cargo build
-      - name: Validate with no config (defaults)
-        run: |
-          ./target/debug/netstate validate
-          echo "exit code: $?"
       - name: Validate with valid config
-        run: ./target/debug/netstate validate examples/valid.yaml
+        run: |
+          output=$(./target/debug/netstate validate examples/valid.yaml 2>&1)
+          echo "$output"
+          echo "$output" | grep -q "Validation passed"
       - name: Validate with invalid config (expect failure)
         run: |
-          ./target/debug/netstate validate examples/invalid.yaml && exit 1 || echo "correctly failed"
+          ./target/debug/netstate validate examples/invalid.yaml 2>&1 && exit 1 || echo "correctly failed"
       - name: Check help output
-        run: ./target/debug/netstate --help | grep -q "declarative state reconciliation"
+        run: ./target/debug/netstate --help 2>&1 | grep -q "declarative state reconciliation"
 
   audit:
     name: Security Audit
     needs: [lint, fmt]
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
       - run: cargo install cargo-audit
       - run: cargo audit

@@ -9,7 +9,3 @@ groups:
     description: Staging environment servers
     peers:
       - staging-01
-
-  - name: prod-servers
-    description: Duplicate name for testing
-    peers: []
