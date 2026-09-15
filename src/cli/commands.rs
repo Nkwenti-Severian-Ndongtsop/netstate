@@ -5,8 +5,8 @@ use crate::banner;
 use crate::cli::args::{Cli, Command};
 use crate::config;
 use crate::engine;
-use crate::engine::state::{Decision, Ledger, StateStore};
-use crate::engine::ResourceStatus;
+use crate::engine::state::{Decision, Entry, Ledger, StateStore};
+use crate::engine::{ApplyReport, ResourceStatus, Scan};
 use crate::errors::NetstateError;
 
 use clap::Parser;
@@ -18,8 +18,9 @@ pub async fn run() -> Result<(), NetstateError> {
     // Load tool config for banner display and command execution.
     let tool_config = config::tool::load(&cli.config)?;
 
-    // Display the banner before any command output.
-    banner::print(&tool_config);
+    // Display the banner before any command output. In machine-readable mode
+    // it moves to stderr so stdout carries only the JSON document.
+    banner::print(&tool_config, cli.json);
 
     let state_path = cli
         .state_file
@@ -28,14 +29,24 @@ pub async fn run() -> Result<(), NetstateError> {
 
     match cli.command {
         Command::Validate => cmd_validate(&cli.path),
-        Command::Plan => cmd_plan(&cli.path, &tool_config, &state_path).await,
-        Command::Apply => cmd_apply(&cli.path, &tool_config, &state_path).await,
+        Command::Plan => cmd_plan(&cli.path, &tool_config, &state_path, cli.json).await,
+        Command::Apply => {
+            cmd_apply(
+                &cli.path,
+                &tool_config,
+                &state_path,
+                cli.json,
+                cli.fail_on_pending,
+            )
+            .await
+        }
         Command::Review {
             keep,
             discard,
             keep_all,
             discard_all,
         } => cmd_review(&state_path, &keep, &discard, keep_all, discard_all),
+        Command::History { manual_kept } => cmd_history(&state_path, manual_kept),
     }
 }
 
@@ -70,6 +81,7 @@ async fn cmd_plan(
     path: &Path,
     tool_config: &config::tool::ToolConfig,
     state_path: &Path,
+    json: bool,
 ) -> Result<(), NetstateError> {
     tracing::info!(path = %path.display(), "loading server config for plan");
 
@@ -85,7 +97,11 @@ async fn cmd_plan(
         store.save(&ledger)?;
     }
 
-    render_plan(&scan, &ledger);
+    if json {
+        println!("{}", plan_json(&scan, &ledger));
+    } else {
+        render_plan(&scan, &ledger);
+    }
     Ok(())
 }
 
@@ -94,6 +110,8 @@ async fn cmd_apply(
     path: &Path,
     tool_config: &config::tool::ToolConfig,
     state_path: &Path,
+    json: bool,
+    fail_on_pending: bool,
 ) -> Result<(), NetstateError> {
     tracing::info!(path = %path.display(), "loading server config for apply");
 
@@ -109,7 +127,19 @@ async fn cmd_apply(
         store.save(&ledger)?;
     }
 
-    print_report(&report);
+    if json {
+        println!("{}", report_json(&report));
+    } else {
+        print_report(&report);
+    }
+
+    if fail_on_pending && report.pending() > 0 {
+        eprintln!(
+            "error: {} manual change(s) still pending review",
+            report.pending()
+        );
+        std::process::exit(2);
+    }
     Ok(())
 }
 
@@ -237,6 +267,212 @@ fn print_report(report: &engine::ApplyReport) {
             report.deleted(),
             report.kept(),
             report.pending()
+        );
+    }
+}
+
+/// Print the ledger's per-resource history, optionally restricted to manual
+/// resources adopted with a `keep` decision.
+fn cmd_history(state_path: &Path, manual_kept: bool) -> Result<(), NetstateError> {
+    let store = StateStore::new(state_path.to_path_buf());
+    let ledger = store.load()?;
+
+    let mut shown = 0;
+    for (key, entry) in &ledger.resources {
+        let keep_resolved = entry.origin == crate::engine::state::Origin::Manual
+            && entry.decision == Decision::Keep;
+        if manual_kept && !keep_resolved {
+            continue;
+        }
+        if shown > 0 {
+            println!();
+        }
+        print!("{}", format_entry(key, entry));
+        shown += 1;
+    }
+
+    if shown == 0 {
+        let suffix = if manual_kept {
+            " (no manual resources keep-resolved)"
+        } else {
+            ""
+        };
+        println!("no ledger entries{suffix}");
+    }
+    Ok(())
+}
+
+fn format_entry(key: &str, entry: &Entry) -> String {
+    let mut out = String::new();
+    out.push_str(key);
+    out.push('\n');
+    out.push_str(&format!("  decision: {}\n", decision_str(entry.decision)));
+    out.push_str(&format!("  origin:   {}\n", origin_str(entry.origin)));
+    match &entry.declared_hash {
+        Some(h) => out.push_str(&format!("  declared: {}\n", short_hash(h))),
+        None => out.push_str("  declared: -\n"),
+    }
+    for event in &entry.history {
+        out.push_str(&format!(
+            "  {} {} {}\n",
+            format_epoch(epoch_from(&event.at)),
+            event.event,
+            event.detail
+        ));
+    }
+    out
+}
+
+fn origin_str(origin: crate::engine::state::Origin) -> &'static str {
+    match origin {
+        crate::engine::state::Origin::Declared => "declared",
+        crate::engine::state::Origin::Manual => "manual",
+    }
+}
+
+fn decision_str(decision: Decision) -> &'static str {
+    match decision {
+        Decision::Applied => "applied",
+        Decision::Pending => "pending",
+        Decision::Keep => "keep",
+        Decision::Discard => "discard",
+    }
+}
+
+fn short_hash(hash: &str) -> String {
+    hash.chars().take(12).collect()
+}
+
+fn epoch_from(at: &str) -> i64 {
+    at.parse().unwrap_or(0)
+}
+
+/// Format an epoch-seconds string as RFC 3339 UTC (`YYYY-MM-DDTHH:MM:SSZ`).
+/// Values too far outside the representable range fall back to the raw input.
+fn format_epoch(secs: i64) -> String {
+    match chrono::DateTime::from_timestamp(secs, 0) {
+        Some(dt) => dt.to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
+        None => secs.to_string(),
+    }
+}
+
+/// Machine-readable view of a plan: every analyzed resource with its status
+/// and the recorded decision, suitable for CI assertions and PR annotations.
+fn plan_json(scan: &Scan, ledger: &Ledger) -> String {
+    let resources: Vec<serde_json::Value> = scan
+        .statuses
+        .iter()
+        .map(|status| {
+            let key = Ledger::key(status.kind(), status.name());
+            let decision = ledger
+                .entry(&key)
+                .map(|e| e.decision)
+                .unwrap_or(Decision::Pending);
+            let mut resource = serde_json::json!({
+                "kind": status.kind(),
+                "name": status.name(),
+                "status": status_str(status),
+                "decision": decision_str(decision),
+            });
+            if let ResourceStatus::ManualModified { declared, live, .. } = status {
+                resource["declared"] = serde_json::to_value(declared).unwrap_or_default();
+                resource["live"] = serde_json::to_value(live).unwrap_or_default();
+            }
+            resource
+        })
+        .collect();
+
+    serde_json::to_string_pretty(&serde_json::json!({
+        "analyzed": scan.statuses.len(),
+        "pending": scan
+            .statuses
+            .iter()
+            .filter(|s| {
+                !matches!(s, ResourceStatus::InSync { .. })
+                    && matches!(
+                        ledger
+                            .entry(&Ledger::key(s.kind(), s.name()))
+                            .map(|e| e.decision)
+                            .unwrap_or(Decision::Pending),
+                        Decision::Pending
+                    )
+            })
+            .count(),
+        "resources": resources,
+    }))
+    .expect("plan JSON serialization cannot fail")
+}
+
+fn status_str(status: &ResourceStatus) -> &'static str {
+    match status {
+        ResourceStatus::InSync { .. } => "in_sync",
+        ResourceStatus::DeclaredNew { .. } => "declared_new",
+        ResourceStatus::ManualNew { .. } => "manual_new",
+        ResourceStatus::ManualModified { .. } => "manual_modified",
+        ResourceStatus::ManualDeleted { .. } => "manual_deleted",
+    }
+}
+
+/// Machine-readable view of an apply run: each change plus the summary.
+fn report_json(report: &ApplyReport) -> String {
+    let changes: Vec<serde_json::Value> = report
+        .changes()
+        .iter()
+        .map(|change| {
+            let (action, kind, name) = match change {
+                engine::Change::Created { kind, name } => ("created", *kind, name),
+                engine::Change::Unchanged { kind, name } => ("unchanged", *kind, name),
+                engine::Change::Deleted { kind, name } => ("deleted", *kind, name),
+                engine::Change::Restored { kind, name } => ("restored", *kind, name),
+                engine::Change::KeptManual { kind, name } => ("kept_manual", *kind, name),
+                engine::Change::SkippedPending { kind, name } => ("skipped_pending", *kind, name),
+            };
+            serde_json::json!({ "action": action, "kind": kind, "name": name })
+        })
+        .collect();
+
+    serde_json::to_string_pretty(&serde_json::json!({
+        "changes": changes,
+        "summary": {
+            "added": report.added(),
+            "in_sync": report.nochange(),
+            "deleted": report.deleted(),
+            "kept": report.kept(),
+            "pending": report.pending(),
+        }
+    }))
+    .expect("report JSON serialization cannot fail")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::engine::state::{HistoryEvent, Origin};
+
+    #[test]
+    fn format_epoch_renders_rfc3339() {
+        assert_eq!(format_epoch(0), "1970-01-01T00:00:00Z");
+        assert_eq!(format_epoch(1_737_000_000), "2025-01-16T04:00:00Z");
+    }
+
+    #[test]
+    fn history_lines_are_stable() {
+        let entry = Entry {
+            declared_hash: Some("a".repeat(64)),
+            applied_hash: None,
+            origin: Origin::Manual,
+            decision: Decision::Keep,
+            history: vec![HistoryEvent {
+                at: "1737000000".into(),
+                event: "keep".into(),
+                detail: "adopted manual change to group adguard".into(),
+            }],
+        };
+        let lines = format_entry("group/adguard", &entry);
+        assert_eq!(
+            lines,
+            "group/adguard\n  decision: keep\n  origin:   manual\n  declared: \
+             aaaaaaaaaaaa\n  2025-01-16T04:00:00Z keep adopted manual change to group adguard\n"
         );
     }
 }

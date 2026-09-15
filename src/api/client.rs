@@ -16,6 +16,7 @@ const DEFAULT_TIMEOUT_SECS: u64 = 30;
 ///
 /// Retrying and error normalization are centralized in `transport.rs` so
 /// that every resource type gets the same behaviour for free.
+#[derive(Clone)]
 pub struct NetBirdClient {
     pub(crate) http: Client,
     pub(crate) base_url: String,

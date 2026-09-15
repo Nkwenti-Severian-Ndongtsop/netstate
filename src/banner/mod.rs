@@ -28,16 +28,20 @@ fn build_creator() -> &'static str {
 }
 
 /// Display the startup banner with tool version, managed resources,
-/// and current manual-changes mode. Always shown before any command output.
-pub fn print(config: &ToolConfig) {
+/// and current manual-changes mode.
+///
+/// When machine-readable output is requested (`--json`), the banner is
+/// printed to stderr so stdout carries only the JSON document.
+pub fn print(config: &ToolConfig, to_stderr: bool) {
     let version = build_version();
     let creator = build_creator();
 
     // Logo
-    println!("{}", render_logo());
+    emit!(to_stderr, "{}", render_logo());
 
     // Tagline
-    println!(
+    emit!(
+        to_stderr,
         "        {}",
         "declarative state reconciliation for NetBird"
             .truecolor(CYAN.0, CYAN.1, CYAN.2)
@@ -45,20 +49,26 @@ pub fn print(config: &ToolConfig) {
     );
 
     // Separator
-    println!();
-    println!(
+    emit!(to_stderr, "");
+    emit!(
+        to_stderr,
         "        {}",
         "─────────────────────────────────────────────".truecolor(DIM.0, DIM.1, DIM.2)
     );
 
     // Stats block
-    stat_line("version", version);
+    stat_line(to_stderr, "version", version);
 
     if config.resources.is_empty() {
-        stat_line("resources", "none configured");
+        stat_line(to_stderr, "resources", "none configured");
     } else {
-        stat_line("resources", &format!("{} tracked", config.resources.len()));
-        println!(
+        stat_line(
+            to_stderr,
+            "resources",
+            &format!("{} tracked", config.resources.len()),
+        );
+        emit!(
+            to_stderr,
             "        {}   {}",
             "│".truecolor(DIM.0, DIM.1, DIM.2),
             config
@@ -70,7 +80,8 @@ pub fn print(config: &ToolConfig) {
     }
 
     // Mode with badge
-    println!(
+    emit!(
+        to_stderr,
         "        {} {:<10} {}",
         "◆".truecolor(ORANGE.0, ORANGE.1, ORANGE.2),
         "mode".truecolor(GRAY.0, GRAY.1, GRAY.2),
@@ -81,27 +92,42 @@ pub fn print(config: &ToolConfig) {
     );
 
     // Separator
-    println!(
+    emit!(
+        to_stderr,
         "        {}",
         "─────────────────────────────────────────────".truecolor(DIM.0, DIM.1, DIM.2)
     );
 
     // Creator credit
-    println!(
+    emit!(
+        to_stderr,
         "        {} {} {}",
         "◆".truecolor(ORANGE.0, ORANGE.1, ORANGE.2),
         "created by".truecolor(GRAY.0, GRAY.1, GRAY.2),
         creator.truecolor(ORANGE.0, ORANGE.1, ORANGE.2).bold()
     );
 
-    println!();
+    emit!(to_stderr, "");
 }
 
-fn stat_line(label: &str, value: &str) {
-    println!(
+fn stat_line(to_stderr: bool, label: &str, value: &str) {
+    emit!(
+        to_stderr,
         "        {} {:<10} {}",
         "◆".truecolor(ORANGE.0, ORANGE.1, ORANGE.2),
         label.truecolor(GRAY.0, GRAY.1, GRAY.2),
         value.truecolor(WHITE.0, WHITE.1, WHITE.2).bold()
     );
 }
+
+/// Print a banner line to stdout or stderr depending on the requested sink.
+macro_rules! emit {
+    ($to_stderr:expr, $($arg:tt)*) => {
+        if $to_stderr {
+            eprintln!($($arg)*);
+        } else {
+            println!($($arg)*);
+        }
+    };
+}
+use emit;

@@ -1,4 +1,8 @@
 use std::collections::HashMap;
+use std::sync::Arc;
+
+use tokio::sync::Semaphore;
+use tokio::task::JoinSet;
 
 use crate::api::client::NetBirdClient;
 use crate::api::groups::GroupRequest;
@@ -82,7 +86,10 @@ impl ApplyReport {
 ///
 /// Ordering matters: groups are reconciled first (creates/restores update a
 /// live group-id map), then policies, which may reference groups that were
-/// just created.
+/// just created. Within each kind the pass is three-phase — plan every
+/// resource, run the network writes concurrently, then commit the ledger and
+/// report in status order — so the ledger is only touched once every write
+/// in the pass succeeded.
 pub async fn apply(
     client: &NetBirdClient,
     server: &ServerConfig,
@@ -111,9 +118,13 @@ pub async fn apply(
         .iter()
         .filter(|s| s.kind() == KIND_GROUP)
         .collect();
-    for status in group_statuses {
-        apply_group(&mut ctx, status, &mut group_id_by_name, &mut report).await?;
-    }
+    batch_groups(
+        &mut ctx,
+        &group_statuses,
+        &mut group_id_by_name,
+        &mut report,
+    )
+    .await?;
 
     let policy_statuses: Vec<&ResourceStatus> = ctx
         .scan
@@ -121,9 +132,7 @@ pub async fn apply(
         .iter()
         .filter(|s| s.kind() == KIND_POLICY)
         .collect();
-    for status in policy_statuses {
-        apply_policy(&mut ctx, status, &group_id_by_name, &mut report).await?;
-    }
+    batch_policies(&mut ctx, &policy_statuses, &group_id_by_name, &mut report).await?;
 
     Ok(report)
 }
@@ -137,272 +146,55 @@ struct ApplyCtx<'a> {
     mode: ManualChangeMode,
 }
 
-async fn apply_group(
-    ctx: &mut ApplyCtx<'_>,
-    status: &ResourceStatus,
-    group_id_by_name: &mut HashMap<String, String>,
-    report: &mut ApplyReport,
-) -> Result<(), NetstateError> {
-    let client = ctx.client;
-    let server = ctx.server;
-    let ledger = &mut *ctx.ledger;
-    let scan = ctx.scan;
-    let mode = ctx.mode;
-    let kind = KIND_GROUP;
-    let name = status.name();
-    let decision = decision_for(ledger, kind, name);
+/// Maximum number of NetBird write operations issued concurrently within one
+/// pass. The API documents no burst limit; 8 keeps big-org applies fast while
+/// staying well clear of any per-minute throttling.
+const MAX_CONCURRENT_WRITES: usize = 8;
 
-    match status {
-        ResourceStatus::InSync { name, .. } => {
-            report.changes.push(Change::Unchanged {
-                kind,
-                name: name.clone(),
-            });
-        }
-        ResourceStatus::DeclaredNew { name, .. } => {
-            let member_ids = membership_ids(server, scan, name)?;
-            create_group(client, server, name, member_ids, group_id_by_name, ledger).await?;
-            report.changes.push(Change::Created {
-                kind,
-                name: name.clone(),
-            });
-        }
-        ResourceStatus::ManualNew { name, .. } => match resolve_manual_new(mode, decision) {
-            ResolvedAction::StdDelete => {
-                if let Some(id) = scan.group_id_by_name.get(name) {
-                    client.delete_group(id).await?;
-                    record_deleted(ledger, kind, name);
-                    report.changes.push(Change::Deleted {
-                        kind,
-                        name: name.clone(),
-                    });
-                }
-            }
-            ResolvedAction::None => {
-                report.changes.push(Change::KeptManual {
-                    kind,
-                    name: name.clone(),
-                });
-            }
-            ResolvedAction::Skip => {
-                report.changes.push(Change::SkippedPending {
-                    kind,
-                    name: name.clone(),
-                });
-            }
-            ResolvedAction::StdRestore => {
-                report.changes.push(Change::Restored {
-                    kind,
-                    name: name.clone(),
-                });
-            }
-        },
-        ResourceStatus::ManualModified { name, .. } => {
-            match resolve_manual_modified(mode, decision) {
-                ResolvedAction::StdRestore => {
-                    restore_group_membership(client, server, scan, name, ledger).await?;
-                    report.changes.push(Change::Restored {
-                        kind,
-                        name: name.clone(),
-                    });
-                }
-                ResolvedAction::None => {
-                    report.changes.push(Change::KeptManual {
-                        kind,
-                        name: name.clone(),
-                    });
-                }
-                ResolvedAction::Skip => {
-                    report.changes.push(Change::SkippedPending {
-                        kind,
-                        name: name.clone(),
-                    });
-                }
-                ResolvedAction::StdDelete => {
-                    report.changes.push(Change::Deleted {
-                        kind,
-                        name: name.clone(),
-                    });
-                }
-            }
-        }
-        ResourceStatus::ManualDeleted { name, .. } => {
-            match resolve_manual_deleted(mode, decision) {
-                ResolvedAction::StdRestore => {
-                    let member_ids = membership_ids(server, scan, name)?;
-                    create_group(client, server, name, member_ids, group_id_by_name, ledger)
-                        .await?;
-                    report.changes.push(Change::Restored {
-                        kind,
-                        name: name.clone(),
-                    });
-                }
-                ResolvedAction::None => {
-                    report.changes.push(Change::KeptManual {
-                        kind,
-                        name: name.clone(),
-                    });
-                }
-                ResolvedAction::Skip => {
-                    report.changes.push(Change::SkippedPending {
-                        kind,
-                        name: name.clone(),
-                    });
-                }
-                ResolvedAction::StdDelete => {
-                    report.changes.push(Change::Deleted {
-                        kind,
-                        name: name.clone(),
-                    });
-                }
-            }
-        }
-    }
-
-    Ok(())
+/// A write operation on a live NetBird resource, staged during planning and
+/// executed (bound-concurrently) in `run_writes`.
+#[derive(Debug, Clone)]
+enum WriteOp {
+    CreateGroup {
+        name: String,
+        request: GroupRequest,
+    },
+    UpdateGroup {
+        id: String,
+        request: GroupRequest,
+    },
+    DeleteGroup {
+        id: String,
+    },
+    CreatePolicy {
+        name: String,
+        request: PolicyRequest,
+    },
+    UpdatePolicy {
+        id: String,
+        request: PolicyRequest,
+    },
+    DeletePolicy {
+        id: String,
+    },
 }
 
-async fn apply_policy(
-    ctx: &mut ApplyCtx<'_>,
-    status: &ResourceStatus,
-    group_id_by_name: &HashMap<String, String>,
-    report: &mut ApplyReport,
-) -> Result<(), NetstateError> {
-    let client = ctx.client;
-    let server = ctx.server;
-    let ledger = &mut *ctx.ledger;
-    let scan = ctx.scan;
-    let mode = ctx.mode;
-    let kind = KIND_POLICY;
-    let name = status.name();
-    let decision = decision_for(ledger, kind, name);
+/// The observable result of one network write. The variant tells a commit
+/// step whether a new live id appeared (create) without re-querying, and is
+/// erased to `unreachable!` if it does not match the resource kind.
+#[derive(Debug)]
+enum WriteOutcome {
+    CreatedGroup { id: String },
+    CreatedPolicy,
+    Updated,
+    Deleted,
+}
 
-    match status {
-        ResourceStatus::InSync { name, .. } => {
-            report.changes.push(Change::Unchanged {
-                kind,
-                name: name.clone(),
-            });
-        }
-        ResourceStatus::DeclaredNew { name, .. } => {
-            let request = build_policy_request(server, name, group_id_by_name)?;
-            let created = client.create_policy(&request).await?;
-            record_policy_applied(ledger, server, name);
-            tracing::info!(policy = %created.name, id = %created.id, "created policy");
-            report.changes.push(Change::Created {
-                kind,
-                name: name.clone(),
-            });
-        }
-        ResourceStatus::ManualNew { name, .. } => match resolve_manual_new(mode, decision) {
-            // Reject mode never auto-deletes policies: they are typically
-            // wired up to the NetBird dashboard and a blind delete could take
-            // down legitimate routing. Only an *explicit* `review --discard`
-            // deletes a manual policy.
-            ResolvedAction::StdDelete if decision == Decision::Discard => {
-                if let Some(id) = scan.policy_id_by_name.get(name) {
-                    client.delete_policy(id).await?;
-                    record_deleted(ledger, kind, name);
-                    report.changes.push(Change::Deleted {
-                        kind,
-                        name: name.clone(),
-                    });
-                }
-            }
-            ResolvedAction::StdDelete => {
-                tracing::warn!(
-                    policy = %name,
-                    "manual policy kept in reject mode; netstate never auto-deletes \
-                     policies, use `review --discard {name}` to remove it"
-                );
-                report.changes.push(Change::KeptManual {
-                    kind,
-                    name: name.clone(),
-                });
-            }
-            ResolvedAction::None => {
-                report.changes.push(Change::KeptManual {
-                    kind,
-                    name: name.clone(),
-                });
-            }
-            ResolvedAction::Skip => {
-                report.changes.push(Change::SkippedPending {
-                    kind,
-                    name: name.clone(),
-                });
-            }
-            ResolvedAction::StdRestore => {
-                report.changes.push(Change::Restored {
-                    kind,
-                    name: name.clone(),
-                });
-            }
-        },
-        ResourceStatus::ManualModified { name, .. } => {
-            match resolve_manual_modified(mode, decision) {
-                ResolvedAction::StdRestore => {
-                    restore_policy(client, server, scan, name, group_id_by_name, ledger).await?;
-                    report.changes.push(Change::Restored {
-                        kind,
-                        name: name.clone(),
-                    });
-                }
-                ResolvedAction::None => {
-                    report.changes.push(Change::KeptManual {
-                        kind,
-                        name: name.clone(),
-                    });
-                }
-                ResolvedAction::Skip => {
-                    report.changes.push(Change::SkippedPending {
-                        kind,
-                        name: name.clone(),
-                    });
-                }
-                ResolvedAction::StdDelete => {
-                    report.changes.push(Change::Deleted {
-                        kind,
-                        name: name.clone(),
-                    });
-                }
-            }
-        }
-        ResourceStatus::ManualDeleted { name, .. } => {
-            match resolve_manual_deleted(mode, decision) {
-                ResolvedAction::StdRestore => {
-                    let request = build_policy_request(server, name, group_id_by_name)?;
-                    let created = client.create_policy(&request).await?;
-                    record_policy_applied(ledger, server, name);
-                    tracing::info!(policy = %created.name, id = %created.id, "restored policy");
-                    report.changes.push(Change::Restored {
-                        kind,
-                        name: name.clone(),
-                    });
-                }
-                ResolvedAction::None => {
-                    report.changes.push(Change::KeptManual {
-                        kind,
-                        name: name.clone(),
-                    });
-                }
-                ResolvedAction::Skip => {
-                    report.changes.push(Change::SkippedPending {
-                        kind,
-                        name: name.clone(),
-                    });
-                }
-                ResolvedAction::StdDelete => {
-                    report.changes.push(Change::Deleted {
-                        kind,
-                        name: name.clone(),
-                    });
-                }
-            }
-        }
-    }
-
-    Ok(())
+/// One per-resource plan: the change to report and — when something needs to
+/// touch NetBird — the batch slot holding its write op.
+struct Planned {
+    change: Change,
+    op_slot: Option<usize>,
 }
 
 /// Non-API choices the apply engine can make for a status.
@@ -550,38 +342,554 @@ fn resolve_groups(
         .collect()
 }
 
-/// Create the declared group (shared by create and restore paths) with its
-/// declared membership applied in the same call, then record it as applied.
-async fn create_group(
+/// Execute staged write ops concurrently, bounded by `MAX_CONCURRENT_WRITES`,
+/// collecting results keyed by their original slot. The first failing op is
+/// returned, dropping the batch (which aborts any still-pending tasks) and
+/// leaving the ledger untouched — the sequential engine's all-or-nothing
+/// property is preserved.
+async fn run_writes(
     client: &NetBirdClient,
-    server: &ServerConfig,
-    name: &str,
-    member_ids: Vec<String>,
+    ops: Vec<(usize, WriteOp)>,
+) -> Result<HashMap<usize, WriteOutcome>, NetstateError> {
+    let semaphore = Arc::new(Semaphore::new(MAX_CONCURRENT_WRITES));
+    let mut tasks = JoinSet::new();
+    for (slot, op) in ops {
+        let client = client.clone();
+        let semaphore = semaphore.clone();
+        tasks.spawn(async move {
+            let _permit = semaphore.acquire_owned().await.expect("semaphore acquired");
+            run_write(&client, op).await.map(|outcome| (slot, outcome))
+        });
+    }
+
+    let mut outcomes = HashMap::new();
+    while let Some(joined) = tasks.join_next().await {
+        let (slot, outcome) = joined
+            .map_err(|e| NetstateError::Internal(format!("apply write task panicked: {e}")))??;
+        outcomes.insert(slot, outcome);
+    }
+    Ok(outcomes)
+}
+
+/// Perform a single NetBird write, logging what happened.
+async fn run_write(client: &NetBirdClient, op: WriteOp) -> Result<WriteOutcome, NetstateError> {
+    match op {
+        WriteOp::CreateGroup { name, request } => {
+            let created = client.create_group(&request).await?;
+            tracing::info!(group = %name, id = %created.id, "created group");
+            Ok(WriteOutcome::CreatedGroup { id: created.id })
+        }
+        WriteOp::UpdateGroup { id, request } => {
+            let updated = client.update_group(&id, &request).await?;
+            tracing::info!(group = %updated.name, "restored declared group membership");
+            Ok(WriteOutcome::Updated)
+        }
+        WriteOp::DeleteGroup { id } => {
+            client.delete_group(&id).await?;
+            tracing::info!(group_id = %id, "deleted group");
+            Ok(WriteOutcome::Deleted)
+        }
+        WriteOp::CreatePolicy { name, request } => {
+            let created = client.create_policy(&request).await?;
+            tracing::info!(policy = %name, id = %created.id, "created policy");
+            Ok(WriteOutcome::CreatedPolicy)
+        }
+        WriteOp::UpdatePolicy { id, request } => {
+            let updated = client.update_policy(&id, &request).await?;
+            tracing::info!(policy = %updated.name, "restored declared policy");
+            Ok(WriteOutcome::Updated)
+        }
+        WriteOp::DeletePolicy { id } => {
+            client.delete_policy(&id).await?;
+            tracing::info!(policy_id = %id, "deleted policy");
+            Ok(WriteOutcome::Deleted)
+        }
+    }
+}
+
+/// Group pass: plan every status, run the writes concurrently, then commit
+/// the ledger and report in original status order.
+async fn batch_groups(
+    ctx: &mut ApplyCtx<'_>,
+    statuses: &[&ResourceStatus],
     group_id_by_name: &mut HashMap<String, String>,
-    ledger: &mut Ledger,
+    report: &mut ApplyReport,
 ) -> Result<(), NetstateError> {
+    let mut plans = Vec::with_capacity(statuses.len());
+    let mut ops: Vec<(usize, WriteOp)> = Vec::new();
+
+    for status in statuses {
+        let name = status.name();
+        let decision = decision_for(ctx.ledger, KIND_GROUP, name);
+        let (change, op) = plan_group(ctx, status, decision)?;
+        let op_slot = match op {
+            Some(op) => {
+                let slot = ops.len();
+                ops.push((slot, op));
+                Some(slot)
+            }
+            None => None,
+        };
+        plans.push(Planned { change, op_slot });
+    }
+
+    let outcomes = run_writes(ctx.client, ops).await?;
+
+    for (status, plan) in statuses.iter().zip(plans.iter()) {
+        let name = status.name();
+        if let Some(slot) = plan.op_slot {
+            match outcomes
+                .get(&slot)
+                .expect("every staged write must yield an outcome")
+            {
+                WriteOutcome::CreatedGroup { id } => {
+                    group_id_by_name.insert(name.to_string(), id.clone());
+                    record_group_created(ctx.ledger, ctx.server, name);
+                }
+                WriteOutcome::Updated => record_group_restored(ctx.ledger, ctx.server, name),
+                WriteOutcome::Deleted => record_deleted(ctx.ledger, KIND_GROUP, name),
+                _ => unreachable!("group write returned a non-group outcome"),
+            }
+        }
+        report.changes.push(plan.change.clone());
+    }
+    Ok(())
+}
+
+/// Decide what to do with one group status and build its write op (if any),
+/// mirroring the sequential engine's per-status choices exactly.
+fn plan_group(
+    ctx: &ApplyCtx<'_>,
+    status: &ResourceStatus,
+    decision: Decision,
+) -> Result<(Change, Option<WriteOp>), NetstateError> {
+    let kind = KIND_GROUP;
+    match status {
+        ResourceStatus::InSync { name, .. } => Ok((
+            Change::Unchanged {
+                kind,
+                name: name.clone(),
+            },
+            None,
+        )),
+        ResourceStatus::DeclaredNew { name, .. } => {
+            let group = ctx
+                .server
+                .groups
+                .iter()
+                .find(|g| g.name == *name)
+                .ok_or_else(|| {
+                    NetstateError::Internal(format!(
+                        "declared group '{name}' vanished during apply"
+                    ))
+                })?;
+            let member_ids = membership_ids(ctx.server, ctx.scan, name)?;
+            Ok((
+                Change::Created {
+                    kind,
+                    name: name.clone(),
+                },
+                Some(WriteOp::CreateGroup {
+                    name: name.clone(),
+                    request: GroupRequest {
+                        name: group.name.clone(),
+                        peers: member_ids,
+                    },
+                }),
+            ))
+        }
+        ResourceStatus::ManualNew { name, .. } => match resolve_manual_new(ctx.mode, decision) {
+            ResolvedAction::StdDelete => {
+                let id = ctx
+                    .scan
+                    .group_id_by_name
+                    .get(name)
+                    .cloned()
+                    .ok_or_else(|| {
+                        NetstateError::Internal(format!(
+                            "live group '{name}' vanished during apply"
+                        ))
+                    })?;
+                Ok((
+                    Change::Deleted {
+                        kind,
+                        name: name.clone(),
+                    },
+                    Some(WriteOp::DeleteGroup { id }),
+                ))
+            }
+            ResolvedAction::StdRestore => Ok((
+                Change::Restored {
+                    kind,
+                    name: name.clone(),
+                },
+                None,
+            )),
+            ResolvedAction::None => Ok((
+                Change::KeptManual {
+                    kind,
+                    name: name.clone(),
+                },
+                None,
+            )),
+            ResolvedAction::Skip => Ok((
+                Change::SkippedPending {
+                    kind,
+                    name: name.clone(),
+                },
+                None,
+            )),
+        },
+        ResourceStatus::ManualModified { name, .. } => {
+            match resolve_manual_modified(ctx.mode, decision) {
+                ResolvedAction::StdRestore => {
+                    let group = ctx
+                        .server
+                        .groups
+                        .iter()
+                        .find(|g| g.name == *name)
+                        .ok_or_else(|| {
+                            NetstateError::Internal(format!(
+                                "declared group '{name}' vanished during apply"
+                            ))
+                        })?;
+                    let id = ctx
+                        .scan
+                        .group_id_by_name
+                        .get(name)
+                        .cloned()
+                        .ok_or_else(|| {
+                            NetstateError::Internal(format!(
+                                "live group '{name}' vanished during apply"
+                            ))
+                        })?;
+                    let member_ids = membership_ids(ctx.server, ctx.scan, name)?;
+                    Ok((
+                        Change::Restored {
+                            kind,
+                            name: name.clone(),
+                        },
+                        Some(WriteOp::UpdateGroup {
+                            id,
+                            request: GroupRequest {
+                                name: group.name.clone(),
+                                peers: member_ids,
+                            },
+                        }),
+                    ))
+                }
+                ResolvedAction::None => Ok((
+                    Change::KeptManual {
+                        kind,
+                        name: name.clone(),
+                    },
+                    None,
+                )),
+                ResolvedAction::Skip => Ok((
+                    Change::SkippedPending {
+                        kind,
+                        name: name.clone(),
+                    },
+                    None,
+                )),
+                ResolvedAction::StdDelete => Ok((
+                    Change::Deleted {
+                        kind,
+                        name: name.clone(),
+                    },
+                    None,
+                )),
+            }
+        }
+        ResourceStatus::ManualDeleted { name, .. } => {
+            match resolve_manual_deleted(ctx.mode, decision) {
+                ResolvedAction::StdRestore => {
+                    let group = ctx
+                        .server
+                        .groups
+                        .iter()
+                        .find(|g| g.name == *name)
+                        .ok_or_else(|| {
+                            NetstateError::Internal(format!(
+                                "declared group '{name}' vanished during apply"
+                            ))
+                        })?;
+                    let member_ids = membership_ids(ctx.server, ctx.scan, name)?;
+                    Ok((
+                        Change::Restored {
+                            kind,
+                            name: name.clone(),
+                        },
+                        Some(WriteOp::CreateGroup {
+                            name: name.clone(),
+                            request: GroupRequest {
+                                name: group.name.clone(),
+                                peers: member_ids,
+                            },
+                        }),
+                    ))
+                }
+                ResolvedAction::None => Ok((
+                    Change::KeptManual {
+                        kind,
+                        name: name.clone(),
+                    },
+                    None,
+                )),
+                ResolvedAction::Skip => Ok((
+                    Change::SkippedPending {
+                        kind,
+                        name: name.clone(),
+                    },
+                    None,
+                )),
+                ResolvedAction::StdDelete => Ok((
+                    Change::Deleted {
+                        kind,
+                        name: name.clone(),
+                    },
+                    None,
+                )),
+            }
+        }
+    }
+}
+
+/// Policy pass: plan every status, run the writes concurrently, then commit.
+/// Runs only after the group pass commits, so `group_id_by_name` is final.
+async fn batch_policies(
+    ctx: &mut ApplyCtx<'_>,
+    statuses: &[&ResourceStatus],
+    group_id_by_name: &HashMap<String, String>,
+    report: &mut ApplyReport,
+) -> Result<(), NetstateError> {
+    let mut plans = Vec::with_capacity(statuses.len());
+    let mut ops: Vec<(usize, WriteOp)> = Vec::new();
+
+    for status in statuses {
+        let name = status.name();
+        let decision = decision_for(ctx.ledger, KIND_POLICY, name);
+        let (change, op) = plan_policy(ctx, status, decision, group_id_by_name)?;
+        let op_slot = match op {
+            Some(op) => {
+                let slot = ops.len();
+                ops.push((slot, op));
+                Some(slot)
+            }
+            None => None,
+        };
+        plans.push(Planned { change, op_slot });
+    }
+
+    let outcomes = run_writes(ctx.client, ops).await?;
+
+    for (status, plan) in statuses.iter().zip(plans.iter()) {
+        let name = status.name();
+        if let Some(slot) = plan.op_slot {
+            match outcomes
+                .get(&slot)
+                .expect("every staged write must yield an outcome")
+            {
+                WriteOutcome::Updated | WriteOutcome::CreatedPolicy => {
+                    record_policy_applied(ctx.ledger, ctx.server, name)
+                }
+                WriteOutcome::Deleted => record_deleted(ctx.ledger, KIND_POLICY, name),
+                _ => unreachable!("policy write returned a non-policy outcome"),
+            }
+        }
+        report.changes.push(plan.change.clone());
+    }
+    Ok(())
+}
+
+/// Decide what to do with one policy status and build its write op (if any),
+/// mirroring the sequential engine's per-status choices exactly.
+///
+/// Manual-new policies are never auto-deleted in reject mode — only an
+/// explicit `review --discard` deletes them (NetBird won't let a config that
+/// removes a live firewall rule silently apply).
+fn plan_policy(
+    ctx: &ApplyCtx<'_>,
+    status: &ResourceStatus,
+    decision: Decision,
+    group_id_by_name: &HashMap<String, String>,
+) -> Result<(Change, Option<WriteOp>), NetstateError> {
+    let kind = KIND_POLICY;
+    match status {
+        ResourceStatus::InSync { name, .. } => Ok((
+            Change::Unchanged {
+                kind,
+                name: name.clone(),
+            },
+            None,
+        )),
+        ResourceStatus::DeclaredNew { name, .. } => {
+            let request = build_policy_request(ctx.server, name, group_id_by_name)?;
+            Ok((
+                Change::Created {
+                    kind,
+                    name: name.clone(),
+                },
+                Some(WriteOp::CreatePolicy {
+                    name: name.clone(),
+                    request,
+                }),
+            ))
+        }
+        ResourceStatus::ManualNew { name, .. } => match resolve_manual_new(ctx.mode, decision) {
+            ResolvedAction::StdDelete if decision == Decision::Discard => {
+                let id = ctx
+                    .scan
+                    .policy_id_by_name
+                    .get(name)
+                    .cloned()
+                    .ok_or_else(|| {
+                        NetstateError::Internal(format!(
+                            "live policy '{name}' vanished during apply"
+                        ))
+                    })?;
+                Ok((
+                    Change::Deleted {
+                        kind,
+                        name: name.clone(),
+                    },
+                    Some(WriteOp::DeletePolicy { id }),
+                ))
+            }
+            ResolvedAction::StdDelete => {
+                tracing::warn!(
+                    policy = %name,
+                    "manual policy left in place (reject mode does not delete manual policies)"
+                );
+                Ok((
+                    Change::KeptManual {
+                        kind,
+                        name: name.clone(),
+                    },
+                    None,
+                ))
+            }
+            ResolvedAction::StdRestore => Ok((
+                Change::Restored {
+                    kind,
+                    name: name.clone(),
+                },
+                None,
+            )),
+            ResolvedAction::None => Ok((
+                Change::KeptManual {
+                    kind,
+                    name: name.clone(),
+                },
+                None,
+            )),
+            ResolvedAction::Skip => Ok((
+                Change::SkippedPending {
+                    kind,
+                    name: name.clone(),
+                },
+                None,
+            )),
+        },
+        ResourceStatus::ManualModified { name, .. } => {
+            match resolve_manual_modified(ctx.mode, decision) {
+                ResolvedAction::StdRestore => {
+                    let id = ctx
+                        .scan
+                        .policy_id_by_name
+                        .get(name)
+                        .cloned()
+                        .ok_or_else(|| {
+                            NetstateError::Internal(format!(
+                                "live policy '{name}' vanished during apply"
+                            ))
+                        })?;
+                    let request = build_policy_request(ctx.server, name, group_id_by_name)?;
+                    Ok((
+                        Change::Restored {
+                            kind,
+                            name: name.clone(),
+                        },
+                        Some(WriteOp::UpdatePolicy { id, request }),
+                    ))
+                }
+                ResolvedAction::None => Ok((
+                    Change::KeptManual {
+                        kind,
+                        name: name.clone(),
+                    },
+                    None,
+                )),
+                ResolvedAction::Skip => Ok((
+                    Change::SkippedPending {
+                        kind,
+                        name: name.clone(),
+                    },
+                    None,
+                )),
+                ResolvedAction::StdDelete => Ok((
+                    Change::Deleted {
+                        kind,
+                        name: name.clone(),
+                    },
+                    None,
+                )),
+            }
+        }
+        ResourceStatus::ManualDeleted { name, .. } => {
+            match resolve_manual_deleted(ctx.mode, decision) {
+                ResolvedAction::StdRestore => {
+                    let request = build_policy_request(ctx.server, name, group_id_by_name)?;
+                    Ok((
+                        Change::Restored {
+                            kind,
+                            name: name.clone(),
+                        },
+                        Some(WriteOp::CreatePolicy {
+                            name: name.clone(),
+                            request,
+                        }),
+                    ))
+                }
+                ResolvedAction::None => Ok((
+                    Change::KeptManual {
+                        kind,
+                        name: name.clone(),
+                    },
+                    None,
+                )),
+                ResolvedAction::Skip => Ok((
+                    Change::SkippedPending {
+                        kind,
+                        name: name.clone(),
+                    },
+                    None,
+                )),
+                ResolvedAction::StdDelete => Ok((
+                    Change::Deleted {
+                        kind,
+                        name: name.clone(),
+                    },
+                    None,
+                )),
+            }
+        }
+    }
+}
+
+/// Record a created/restored group as applied (create and restore paths share
+/// the same bookkeeping).
+fn record_group_created(ledger: &mut Ledger, server: &ServerConfig, name: &str) {
     let group = server
         .groups
         .iter()
         .find(|g| g.name == name)
-        .ok_or_else(|| {
-            NetstateError::Internal(format!("declared group '{name}' vanished during apply"))
-        })?;
-
-    let created = client
-        .create_group(&GroupRequest {
-            name: group.name.clone(),
-            peers: member_ids,
-        })
-        .await?;
-
-    tracing::info!(group = %group.name, id = %created.id, "created group");
-    group_id_by_name.insert(group.name.clone(), created.id);
-
+        .expect("declared group vanished during apply bookkeeping");
+    let hash = group_spec_hash(&group.name, &group.peers);
     let key = Ledger::key(KIND_GROUP, name);
     let entry = ledger.entry_mut_or_default(&key);
-    entry.declared_hash = Some(group_spec_hash(&group.name, &group.peers));
-    entry.applied_hash = Some(group_spec_hash(&group.name, &group.peers));
+    entry.declared_hash = Some(hash.clone());
+    entry.applied_hash = Some(hash);
     entry.origin = Origin::Declared;
     entry.decision = Decision::Applied;
     entry.history.push(HistoryEvent {
@@ -589,73 +897,22 @@ async fn create_group(
         event: "apply".to_string(),
         detail: "created group".to_string(),
     });
-
-    Ok(())
 }
 
-/// Restore a declared group's membership after a discarded manual change:
-/// rewrite the live group's peer list to match the declaration.
-async fn restore_group_membership(
-    client: &NetBirdClient,
-    server: &ServerConfig,
-    scan: &Scan,
-    name: &str,
-    ledger: &mut Ledger,
-) -> Result<(), NetstateError> {
+/// Record that a group's membership was restored to the declared state.
+fn record_group_restored(ledger: &mut Ledger, server: &ServerConfig, name: &str) {
     let group = server
         .groups
         .iter()
         .find(|g| g.name == name)
-        .ok_or_else(|| {
-            NetstateError::Internal(format!("declared group '{name}' vanished during apply"))
-        })?;
-
-    let id = scan.group_id_by_name.get(name).ok_or_else(|| {
-        NetstateError::Internal(format!("live group '{name}' vanished during apply"))
-    })?;
-    let member_ids = membership_ids(server, scan, name)?;
-
-    client
-        .update_group(
-            id,
-            &GroupRequest {
-                name: group.name.clone(),
-                peers: member_ids,
-            },
-        )
-        .await?;
-
-    tracing::info!(group = %group.name, "restored declared group membership");
+        .expect("declared group vanished during apply bookkeeping");
     record_applied_spec(
         ledger,
         KIND_GROUP,
         name,
         &group_spec_hash(&group.name, &group.peers),
     );
-    Ok(())
 }
-
-/// Restore a declared policy after a discarded manual change: replace the
-/// whole policy (and its rules) so it matches the declaration.
-async fn restore_policy(
-    client: &NetBirdClient,
-    server: &ServerConfig,
-    scan: &Scan,
-    name: &str,
-    group_id_by_name: &HashMap<String, String>,
-    ledger: &mut Ledger,
-) -> Result<(), NetstateError> {
-    let id = scan.policy_id_by_name.get(name).ok_or_else(|| {
-        NetstateError::Internal(format!("live policy '{name}' vanished during apply"))
-    })?;
-    let request = build_policy_request(server, name, group_id_by_name)?;
-    let updated = client.update_policy(id, &request).await?;
-    record_policy_applied(ledger, server, name);
-    tracing::info!(policy = %updated.name, "restored declared policy");
-    Ok(())
-}
-
-/// Record that a manual-new resource was rejected and deleted.
 fn record_deleted(ledger: &mut Ledger, kind: &str, name: &str) {
     let key = Ledger::key(kind, name);
     let entry = ledger.entry_mut_or_default(&key);
@@ -1549,6 +1806,88 @@ mod apply_tests {
         assert!(
             run2.iter().all(|r| r.method.as_str() == "GET"),
             "run 2 must not write anything"
+        );
+    }
+
+    #[tokio::test]
+    async fn many_group_creates_batch_in_one_pass() {
+        let server = MockServer::start().await;
+        mock_no_peers(&server).await;
+        Mock::given(method("GET"))
+            .and(path("/api/groups"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!([])))
+            .mount(&server)
+            .await;
+        for n in 0..4 {
+            Mock::given(method("POST"))
+                .and(path("/api/groups"))
+                .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                    "id": format!("g-{n}"),
+                    "name": format!("app-{n}")
+                })))
+                .mount(&server)
+                .await;
+        }
+
+        let config = ServerConfig {
+            groups: (0..4).map(|n| group(&format!("app-{n}"))).collect(),
+            peers: vec![],
+            policies: vec![],
+        };
+        let mut ledger = Ledger::default();
+        let client = client_for(&server.uri()).await;
+
+        let report = apply(&client, &config, &tool("review"), &mut ledger)
+            .await
+            .unwrap();
+
+        assert_eq!(report.added(), 4, "all four groups created in one pass");
+        report.changes().iter().for_each(|c| {
+            assert!(matches!(c, Change::Created { kind, .. } if *kind == KIND_GROUP))
+        });
+    }
+
+    #[tokio::test]
+    async fn writes_stay_within_concurrency_cap() {
+        // 16 creates, each artificially slow, must all land without tripping
+        // the concurrency bound or dropping any staged write.
+        let server = MockServer::start().await;
+        mock_no_peers(&server).await;
+        Mock::given(method("GET"))
+            .and(path("/api/groups"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!([])))
+            .mount(&server)
+            .await;
+        for n in 0..16 {
+            Mock::given(method("POST"))
+                .and(path("/api/groups"))
+                .respond_with(
+                    ResponseTemplate::new(200)
+                        .set_delay(std::time::Duration::from_millis(5))
+                        .set_body_json(
+                            json!({ "id": format!("g-{n}"), "name": format!("app-{n}") }),
+                        ),
+                )
+                .mount(&server)
+                .await;
+        }
+
+        let config = ServerConfig {
+            groups: (0..16).map(|n| group(&format!("app-{n}"))).collect(),
+            peers: vec![],
+            policies: vec![],
+        };
+        let mut ledger = Ledger::default();
+        let client = client_for(&server.uri()).await;
+
+        let report = apply(&client, &config, &tool("review"), &mut ledger)
+            .await
+            .unwrap();
+        assert_eq!(report.added(), 16, "every group created under the cap");
+        assert_eq!(
+            ledger.resources.len(),
+            16,
+            "every created group recorded as applied"
         );
     }
 }

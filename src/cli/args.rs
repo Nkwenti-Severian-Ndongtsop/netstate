@@ -36,6 +36,19 @@ pub struct Cli {
     #[arg(global = true, long = "state-file", value_name = "FILE")]
     pub state_file: Option<PathBuf>,
 
+    /// Emit machine-readable JSON instead of the human-readable report.
+    ///
+    /// Applies to `plan` and `apply`; combined with `--fail-on-pending` this
+    /// is the CI-safe way to gate merges on a clean ledger.
+    #[arg(global = true, long)]
+    pub json: bool,
+
+    /// Exit with status 2 when any manual change is still awaiting review.
+    ///
+    /// Useful in CI to fail a pipeline while the change remains pending.
+    #[arg(global = true, long)]
+    pub fail_on_pending: bool,
+
     #[command(subcommand)]
     pub command: Command,
 }
@@ -84,5 +97,16 @@ pub enum Command {
         /// Discard every pending manual change.
         #[arg(long)]
         discard_all: bool,
+    },
+
+    /// Inspect the state ledger's per-resource history.
+    ///
+    /// Lists every ledger entry with its recorded events. Use
+    /// `--manual-kept` to bulk-list only resources that were created outside
+    /// git and have been adopted with a `keep` decision.
+    History {
+        /// Only list resources with `origin: manual` that are `keep`-resolved.
+        #[arg(long)]
+        manual_kept: bool,
     },
 }
