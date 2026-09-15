@@ -1354,4 +1354,201 @@ mod apply_tests {
         let entry = ledger.entry(&Ledger::key("policy", "allow-ssh")).unwrap();
         assert_eq!(entry.decision, Decision::Applied);
     }
+
+    fn synced_tool() -> ToolConfig {
+        ToolConfig {
+            manual_changes: ManualChangesConfig {
+                mode: "review".to_string(),
+            },
+            resources: vec![KIND_GROUP.to_string(), KIND_POLICY.to_string()],
+            state_file: None,
+            netbird: NetbirdConfig::default(),
+        }
+    }
+
+    /// A fully-reconciled org: every declared group and policy already exists
+    /// live with the exact declared spec.
+    async fn mock_synced_org(server: &MockServer) {
+        mock_no_peers(server).await;
+        Mock::given(method("GET"))
+            .and(path("/api/groups"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!([
+                { "id": "all-g", "name": "all-hosts", "peers_count": 0 },
+                { "id": "admins-g", "name": "admins", "peers_count": 0 }
+            ])))
+            .mount(server)
+            .await;
+        Mock::given(method("GET"))
+            .and(path("/api/policies"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!([
+                {
+                    "id": "pol-1",
+                    "name": "allow-ssh",
+                    "description": "",
+                    "enabled": true,
+                    "rules": [
+                        {
+                            "id": "r1",
+                            "name": "ssh",
+                            "description": "",
+                            "enabled": true,
+                            "action": "accept",
+                            "bidirectional": false,
+                            "protocol": "all",
+                            "ports": [],
+                            "port_ranges": [],
+                            "sources": [{ "id": "admins-g", "name": "admins" }],
+                            "destinations": [{ "id": "all-g", "name": "all-hosts" }]
+                        }
+                    ]
+                }
+            ])))
+            .mount(server)
+            .await;
+    }
+
+    #[tokio::test]
+    async fn already_reconciled_apply_makes_no_writes() {
+        let server = MockServer::start().await;
+        mock_synced_org(&server).await;
+
+        let config = ServerConfig {
+            groups: vec![group("admins"), group("all-hosts")],
+            peers: vec![],
+            policies: vec![declared_policy("allow-ssh", &["admins"])],
+        };
+        let mut ledger = Ledger::default();
+        let client = client_for(&server.uri()).await;
+
+        let report = apply(&client, &config, &synced_tool(), &mut ledger)
+            .await
+            .unwrap();
+
+        assert_eq!(report.added(), 0);
+        assert_eq!(report.deleted(), 0);
+        assert_eq!(
+            report.changes().len(),
+            3,
+            "two groups + one policy all in sync"
+        );
+        let requests = server.received_requests().await.unwrap();
+        assert!(
+            requests.iter().all(|r| r.method.as_str() == "GET"),
+            "no writes issued for an already-synced org: {:?}",
+            requests
+                .iter()
+                .map(|r| r.method.as_str())
+                .collect::<Vec<_>>()
+        );
+    }
+
+    #[tokio::test]
+    async fn second_apply_after_create_is_a_no_op() {
+        let server = MockServer::start().await;
+        mock_no_peers(&server).await;
+        // Run 1 scan sees an empty org...
+        Mock::given(method("GET"))
+            .and(path("/api/groups"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!([])))
+            .up_to_n_times(1)
+            .mount(&server)
+            .await;
+        Mock::given(method("GET"))
+            .and(path("/api/policies"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!([])))
+            .up_to_n_times(1)
+            .mount(&server)
+            .await;
+        // ...creates the resources...
+        Mock::given(method("POST"))
+            .and(path("/api/groups"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "id": "admins-g",
+                "name": "admins"
+            })))
+            .mount(&server)
+            .await;
+        Mock::given(method("POST"))
+            .and(path("/api/policies"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "id": "pol-1",
+                "name": "allow-ssh"
+            })))
+            .mount(&server)
+            .await;
+        // ...and run 2 scans the now-populated org.
+        Mock::given(method("GET"))
+            .and(path("/api/groups"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!([
+                { "id": "all-g", "name": "all-hosts", "peers_count": 0 },
+                { "id": "admins-g", "name": "admins", "peers_count": 0 }
+            ])))
+            .mount(&server)
+            .await;
+        Mock::given(method("GET"))
+            .and(path("/api/policies"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!([
+                {
+                    "id": "pol-1",
+                    "name": "allow-ssh",
+                    "description": "",
+                    "enabled": true,
+                    "rules": [
+                        {
+                            "id": "r1",
+                            "name": "ssh",
+                            "description": "",
+                            "enabled": true,
+                            "action": "accept",
+                            "bidirectional": false,
+                            "protocol": "all",
+                            "ports": [],
+                            "port_ranges": [],
+                            "sources": [{ "id": "admins-g", "name": "admins" }],
+                            "destinations": [{ "id": "all-g", "name": "all-hosts" }]
+                        }
+                    ]
+                }
+            ])))
+            .mount(&server)
+            .await;
+
+        let config = ServerConfig {
+            groups: vec![group("admins"), group("all-hosts")],
+            peers: vec![],
+            policies: vec![declared_policy("allow-ssh", &["admins"])],
+        };
+        let mut ledger = Ledger::default();
+        let client = client_for(&server.uri()).await;
+
+        let first = apply(&client, &config, &synced_tool(), &mut ledger)
+            .await
+            .unwrap();
+        assert_eq!(first.added(), 3, "run 1 creates both groups + the policy");
+
+        let after_first = server.received_requests().await.unwrap().len();
+
+        let second = apply(&client, &config, &synced_tool(), &mut ledger)
+            .await
+            .unwrap();
+        assert_eq!(second.added(), 0);
+        assert_eq!(second.deleted(), 0);
+        assert_eq!(
+            second.changes().len(),
+            3,
+            "run 2 finds everything already in sync"
+        );
+
+        let all = server.received_requests().await.unwrap();
+        let run2 = &all[after_first..];
+        assert_eq!(
+            run2.len(),
+            3,
+            "run 2 only scans groups, peers, and policies"
+        );
+        assert!(
+            run2.iter().all(|r| r.method.as_str() == "GET"),
+            "run 2 must not write anything"
+        );
+    }
 }

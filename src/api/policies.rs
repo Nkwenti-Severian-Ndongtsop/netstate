@@ -111,14 +111,30 @@ impl NetBirdClient {
     }
 
     /// Create a policy.
+    ///
+    /// The NetBird API can return a body that fails to parse even though the
+    /// create succeeded server-side. In that case the created policy is looked
+    /// up by name so `apply` does not strand it as an untracked resource.
     pub async fn create_policy(&self, request: &PolicyRequest) -> Result<PolicyDto, ApiError> {
-        self.post_json(
-            "/api/policies",
-            crate::resources::KIND_POLICY,
-            None,
-            request,
-        )
-        .await
+        match self
+            .post_json(
+                "/api/policies",
+                crate::resources::KIND_POLICY,
+                None,
+                request,
+            )
+            .await
+        {
+            Ok(dto) => Ok(dto),
+            Err(ApiError::ResponseParseError { url, details }) => {
+                let policies = self.list_policies().await?;
+                policies
+                    .into_iter()
+                    .find(|p| p.name == request.name)
+                    .ok_or(ApiError::ResponseParseError { url, details })
+            }
+            Err(other) => Err(other),
+        }
     }
 
     /// Replace a policy (rules are replaced wholesale; ids are not required).
@@ -288,6 +304,47 @@ mod tests {
         let c = client(&server).await;
         c.create_policy(&request).await.unwrap();
         c.update_policy("p-1", &request).await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn create_recovers_after_unparseable_success_body() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/api/policies"))
+            .respond_with(ResponseTemplate::new(200).set_body_string("not-json{"))
+            .mount(&server)
+            .await;
+        Mock::given(method("GET"))
+            .and(path("/api/policies"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(vec![policy_dto("p-1")]))
+            .mount(&server)
+            .await;
+
+        let request = PolicyRequest {
+            name: "allow-web".to_string(),
+            description: String::new(),
+            enabled: true,
+            source_posture_checks: vec![],
+            rules: vec![PolicyRuleRequest {
+                name: "web".to_string(),
+                description: String::new(),
+                enabled: true,
+                action: PolicyAction::Accept,
+                bidirectional: false,
+                protocol: PolicyProtocol::Tcp,
+                port_ranges: vec![PortRange {
+                    start: 443,
+                    end: 443,
+                }],
+                sources: vec!["admins".to_string()],
+                destinations: vec!["prod".to_string()],
+            }],
+        };
+
+        let created = client(&server).await.create_policy(&request).await.unwrap();
+        assert_eq!(created.id, "p-1");
+        let requests = server.received_requests().await.unwrap();
+        assert_eq!(requests.len(), 2, "POST then recovery GET lookup");
     }
 
     #[tokio::test]

@@ -32,8 +32,22 @@ impl NetBirdClient {
     }
 
     /// Create a group.
+    ///
+    /// The NetBird API can return a body that fails to parse even though the
+    /// create succeeded server-side. In that case the created group is looked
+    /// up by name so `apply` does not strand it as an untracked resource.
     pub async fn create_group(&self, group: &GroupRequest) -> Result<GroupDto, ApiError> {
-        self.post_json("/api/groups", "group", None, group).await
+        match self.post_json("/api/groups", "group", None, group).await {
+            Ok(dto) => Ok(dto),
+            Err(ApiError::ResponseParseError { url, details }) => {
+                let groups = self.list_groups().await?;
+                groups
+                    .into_iter()
+                    .find(|g| g.name == group.name)
+                    .ok_or(ApiError::ResponseParseError { url, details })
+            }
+            Err(other) => Err(other),
+        }
     }
 
     /// Replace a group's configuration by ID.
@@ -168,6 +182,68 @@ mod tests {
         let body: serde_json::Value = serde_json::from_slice(&req.body).unwrap();
         assert_eq!(body["name"], "new-team");
         assert!(body.get("peers").is_none(), "empty peers should be omitted");
+    }
+
+    #[tokio::test]
+    async fn create_recovers_after_unparseable_success_body() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/api/groups"))
+            .respond_with(ResponseTemplate::new(200).set_body_string("not-json{"))
+            .mount(&server)
+            .await;
+        Mock::given(method("GET"))
+            .and(path("/api/groups"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!([
+                { "id": "g3", "name": "new-team" }
+            ])))
+            .mount(&server)
+            .await;
+
+        let created = client_for(&server.uri())
+            .create_group(&GroupRequest {
+                name: "new-team".into(),
+                peers: vec![],
+            })
+            .await
+            .unwrap();
+
+        assert_eq!(
+            created,
+            GroupDto {
+                id: "g3".into(),
+                name: "new-team".into(),
+            }
+        );
+        let requests = server.received_requests().await.unwrap();
+        assert_eq!(requests.len(), 2, "POST then recovery GET lookup");
+        assert!(requests
+            .iter()
+            .all(|r| r.method.as_str() == "POST" || r.method.as_str() == "GET"));
+    }
+
+    #[tokio::test]
+    async fn create_keeps_parse_error_when_lookup_finds_nothing() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/api/groups"))
+            .respond_with(ResponseTemplate::new(200).set_body_string("not-json{"))
+            .mount(&server)
+            .await;
+        Mock::given(method("GET"))
+            .and(path("/api/groups"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!([])))
+            .mount(&server)
+            .await;
+
+        let err = client_for(&server.uri())
+            .create_group(&GroupRequest {
+                name: "new-team".into(),
+                peers: vec![],
+            })
+            .await
+            .unwrap_err();
+        assert!(matches!(err, ApiError::ResponseParseError { .. }));
     }
 
     #[tokio::test]
