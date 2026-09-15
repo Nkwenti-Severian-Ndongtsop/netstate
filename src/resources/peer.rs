@@ -2,6 +2,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::resources::errors::ResourceError;
 use crate::resources::names::validate_name;
+use crate::resources::Resource;
 
 /// A NetBird peer: a device enrolled in the network.
 ///
@@ -29,6 +30,16 @@ impl Peer {
     /// Validate the peer definition.
     pub fn validate(&self) -> Result<(), ResourceError> {
         validate_name("peer", &self.name)
+    }
+}
+
+impl Resource for Peer {
+    fn name(&self) -> &str {
+        &self.name
+    }
+
+    fn validate(&self) -> Result<(), ResourceError> {
+        self.validate()
     }
 }
 

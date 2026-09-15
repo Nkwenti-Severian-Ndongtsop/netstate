@@ -3,18 +3,20 @@ use std::path::Path;
 use crate::config::errors::ConfigError;
 use crate::resources::group::Group;
 use crate::resources::peer::Peer;
+use crate::resources::policy::Policy;
 
 /// Server configuration: the declared state of NetBird resources.
 ///
 /// Loaded from YAML files — either a single file or a directory of files.
 /// Each file may contain one or more resource definitions.
-#[derive(Debug, Clone, serde::Deserialize)]
+#[derive(Debug, Clone, Default, serde::Deserialize)]
 pub struct ServerConfig {
     #[serde(default)]
     pub groups: Vec<Group>,
     #[serde(default)]
     pub peers: Vec<Peer>,
-    // TODO: policies (v0.4)
+    #[serde(default)]
+    pub policies: Vec<Policy>,
 }
 
 /// Load server configuration from a path (file or directory).
@@ -37,6 +39,7 @@ pub fn load(path: &Path) -> Result<ServerConfig, ConfigError> {
 fn load_dir(dir: &Path) -> Result<ServerConfig, ConfigError> {
     let mut groups = Vec::new();
     let mut peers = Vec::new();
+    let mut policies = Vec::new();
 
     let entries = std::fs::read_dir(dir).map_err(|e| ConfigError::FileUnreadable {
         path: dir.display().to_string(),
@@ -59,10 +62,15 @@ fn load_dir(dir: &Path) -> Result<ServerConfig, ConfigError> {
             let cfg = load_file(&path)?;
             groups.extend(cfg.groups);
             peers.extend(cfg.peers);
+            policies.extend(cfg.policies);
         }
     }
 
-    Ok(ServerConfig { groups, peers })
+    Ok(ServerConfig {
+        groups,
+        peers,
+        policies,
+    })
 }
 
 fn load_file(path: &Path) -> Result<ServerConfig, ConfigError> {
@@ -83,6 +91,9 @@ fn load_file(path: &Path) -> Result<ServerConfig, ConfigError> {
     }
     for peer in &mut cfg.peers {
         peer.source_file = Some(path.display().to_string());
+    }
+    for policy in &mut cfg.policies {
+        policy.source_file = Some(path.display().to_string());
     }
 
     Ok(cfg)
@@ -193,5 +204,31 @@ mod tests {
         let path = dir.path().join("test.yaml");
         let cfg = load(&path).unwrap();
         assert_eq!(cfg.groups[0].source_file, Some(path.display().to_string()));
+    }
+
+    #[test]
+    fn load_single_file_with_policies() {
+        let dir = TempDir::new().unwrap();
+        let yaml = "groups:\n  - name: prod\npolicies:\n  - name: allow-ssh\n    enabled: true\n    rules:\n      - name: ssh\n        action: accept\n        protocol: tcp\n        ports: [\"22\"]\n        sources: [admins]\n        destinations: [prod]\n";
+        write_yaml(dir.path(), "config.yaml", yaml);
+
+        let cfg = load(&dir.path().join("config.yaml")).unwrap();
+        assert_eq!(cfg.policies.len(), 1);
+        assert_eq!(cfg.policies[0].name, "allow-ssh");
+        assert_eq!(cfg.policies[0].rules.len(), 1);
+        assert_eq!(cfg.policies[0].rules[0].sources, vec!["admins"]);
+        assert!(cfg.policies[0].source_file.is_some());
+    }
+
+    #[test]
+    fn load_directory_merges_policies() {
+        let dir = TempDir::new().unwrap();
+        write_yaml(dir.path(), "a.yaml", "policies:\n  - name: p1\n    rules:\n      - name: r\n        action: accept\n        protocol: all\n        sources: [admin]\n        destinations: [all]\n");
+        write_yaml(dir.path(), "b.yaml", "policies:\n  - name: p2\n    rules:\n      - name: r\n        action: accept\n        protocol: all\n        sources: [admin]\n        destinations: [all]\n");
+
+        let cfg = load(dir.path()).unwrap();
+        let names: Vec<&str> = cfg.policies.iter().map(|p| p.name.as_str()).collect();
+        assert!(names.contains(&"p1"));
+        assert!(names.contains(&"p2"));
     }
 }

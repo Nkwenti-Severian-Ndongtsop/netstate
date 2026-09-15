@@ -1,19 +1,26 @@
-use crate::engine::kinds::KIND_GROUP;
+use crate::engine::kinds::{KIND_GROUP, KIND_POLICY};
 use crate::engine::state::{now_epoch_secs, Decision, HistoryEvent, Ledger, Origin, StateStore};
 use crate::errors::NetstateError;
 
-/// List all pending (awaiting-review) resources in the ledger.
+/// List all pending (awaiting-review) resources in the ledger, as `kind/name`
+/// keys.
 pub fn list_pending(store: &StateStore) -> Result<Vec<String>, NetstateError> {
     let ledger = store.load()?;
-    Ok(ledger
+    let mut keys: Vec<String> = ledger
         .resources
         .iter()
         .filter(|(_, e)| e.decision == Decision::Pending)
         .map(|(key, _)| key.clone())
-        .collect())
+        .collect();
+    keys.sort();
+    Ok(keys)
 }
 
 /// Resolve manual changes in the ledger to `keep` or `discard`.
+///
+/// Targets may be a bare resource name (`prod`) or a kind-qualified key
+/// (`group/prod`, `policy/allow-ssh`). Bare names are resolved across every
+/// active kind; an exact single hit is required.
 ///
 /// Explicit targets may be pending, already-kept, or already-discarded manual
 /// changes — decisions stay mutable until the next `apply`. Unknown resources
@@ -30,36 +37,14 @@ pub fn review(
     let mut targets: Vec<(String, Decision)> = Vec::new();
 
     for name in keep {
-        let key = Ledger::key(KIND_GROUP, name);
-        match ledger.entry(&key) {
-            None => {
-                return Err(NetstateError::Internal(format!(
-                    "cannot keep '{name}': no ledger entry for it"
-                )));
-            }
-            Some(e) if e.decision == Decision::Applied => {
-                return Err(NetstateError::Internal(format!(
-                    "cannot keep '{name}': it is tracked as applied, not as a manual change"
-                )));
-            }
-            Some(_) => targets.push((key, Decision::Keep)),
-        }
+        let key = resolve_key(&ledger, name)?;
+        guard_reviewable(&ledger, &key, name)?;
+        targets.push((key, Decision::Keep));
     }
     for name in discard {
-        let key = Ledger::key(KIND_GROUP, name);
-        match ledger.entry(&key) {
-            None => {
-                return Err(NetstateError::Internal(format!(
-                    "cannot discard '{name}': no ledger entry for it"
-                )));
-            }
-            Some(e) if e.decision == Decision::Applied => {
-                return Err(NetstateError::Internal(format!(
-                    "cannot discard '{name}': it is tracked as applied, not as a manual change"
-                )));
-            }
-            Some(_) => targets.push((key, Decision::Discard)),
-        }
+        let key = resolve_key(&ledger, name)?;
+        guard_reviewable(&ledger, &key, name)?;
+        targets.push((key, Decision::Discard));
     }
     let pending_keys: Vec<String> = ledger
         .resources
@@ -112,6 +97,53 @@ pub fn review(
 
 fn split_key(key: &str) -> (&str, &str) {
     key.split_once('/').unwrap_or(("resource", key))
+}
+
+/// Resolve a review target (bare name or `kind/name`) to a ledger key.
+fn resolve_key(ledger: &Ledger, target: &str) -> Result<String, NetstateError> {
+    if let Some((kind, name)) = target.split_once('/') {
+        if kind != KIND_GROUP && kind != KIND_POLICY {
+            return Err(NetstateError::Internal(format!(
+                "unknown resource kind '{kind}' in target '{target}' (use group/ or policy/)"
+            )));
+        }
+        let key = Ledger::key(kind, name);
+        if ledger.entry(&key).is_none() {
+            return Err(NetstateError::Internal(format!(
+                "cannot resolve '{target}': no ledger entry for it"
+            )));
+        }
+        return Ok(key);
+    }
+
+    let mut matches: Vec<String> = [KIND_GROUP, KIND_POLICY]
+        .iter()
+        .map(|kind| Ledger::key(kind, target))
+        .filter(|key| ledger.entry(key).is_some())
+        .collect();
+    match matches.len() {
+        0 => Err(NetstateError::Internal(format!(
+            "cannot resolve '{target}': no ledger entry for it"
+        ))),
+        1 => Ok(matches.pop().expect("len checked above")),
+        _ => Err(NetstateError::Internal(format!(
+            "ambiguous target '{target}': matches {}; use a kind-qualified key \
+             like group/{target} or policy/{target}",
+            matches.join(", ")
+        ))),
+    }
+}
+
+fn guard_reviewable(ledger: &Ledger, key: &str, target: &str) -> Result<(), NetstateError> {
+    match ledger.entry(key) {
+        None => Err(NetstateError::Internal(format!(
+            "cannot review '{target}': no ledger entry for it"
+        ))),
+        Some(e) if e.decision == Decision::Applied => Err(NetstateError::Internal(format!(
+            "cannot review '{target}': it is tracked as applied, not as a manual change"
+        ))),
+        Some(_) => Ok(()),
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -203,6 +235,81 @@ mod tests {
         store.save(&ledger).unwrap();
 
         let err = review(&store, &["prod".to_string()], &[], false, false).unwrap_err();
+        assert!(matches!(err, NetstateError::Internal(_)));
+    }
+
+    #[test]
+    fn review_policy_bare_name_resolves_across_kinds() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let store = StateStore::new(dir.path().join("state.json"));
+        let mut ledger = Ledger::default();
+        ledger.resources.insert(
+            Ledger::key("policy", "allow-ssh"),
+            Entry {
+                decision: Decision::Pending,
+                ..Entry::new()
+            },
+        );
+        store.save(&ledger).unwrap();
+
+        let report = review(&store, &["allow-ssh".to_string()], &[], false, false).unwrap();
+        assert_eq!(report.resolved, 1);
+
+        let reloaded = store.load().unwrap();
+        assert_eq!(
+            reloaded
+                .entry(&Ledger::key("policy", "allow-ssh"))
+                .unwrap()
+                .decision,
+            Decision::Keep
+        );
+    }
+
+    #[test]
+    fn review_kind_qualified_target_wins_over_ambiguity() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let store = StateStore::new(dir.path().join("state.json"));
+        let mut ledger = Ledger::default();
+        ledger.resources.insert(
+            Ledger::key("group", "allow-ssh"),
+            Entry {
+                decision: Decision::Pending,
+                ..Entry::new()
+            },
+        );
+        ledger.resources.insert(
+            Ledger::key("policy", "allow-ssh"),
+            Entry {
+                decision: Decision::Pending,
+                ..Entry::new()
+            },
+        );
+        store.save(&ledger).unwrap();
+
+        // bare name is ambiguous
+        let err = review(&store, &["allow-ssh".to_string()], &[], false, false).unwrap_err();
+        assert!(matches!(err, NetstateError::Internal(_)));
+
+        // kind-qualified target resolves
+        let report = review(&store, &["policy/allow-ssh".to_string()], &[], false, false).unwrap();
+        assert_eq!(report.resolved, 1);
+        let reloaded = store.load().unwrap();
+        assert_eq!(
+            reloaded
+                .entry(&Ledger::key("policy", "allow-ssh"))
+                .unwrap()
+                .decision,
+            Decision::Keep
+        );
+    }
+
+    #[test]
+    fn review_unknown_kind_is_an_error() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let store = StateStore::new(dir.path().join("state.json"));
+        store.save(&Ledger::default()).unwrap();
+
+        let err = review(&store, &["peer/x".to_string()], &[], false, false).unwrap_err();
         assert!(matches!(err, NetstateError::Internal(_)));
     }
 }

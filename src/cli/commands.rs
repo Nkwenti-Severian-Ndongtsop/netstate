@@ -5,8 +5,8 @@ use crate::banner;
 use crate::cli::args::{Cli, Command};
 use crate::config;
 use crate::engine;
-use crate::engine::diff::GroupStatus;
 use crate::engine::state::{Decision, Ledger, StateStore};
+use crate::engine::ResourceStatus;
 use crate::errors::NetstateError;
 
 use clap::Parser;
@@ -47,17 +47,19 @@ fn cmd_validate(path: &Path) -> Result<(), NetstateError> {
     tracing::info!(
         groups = server_config.groups.len(),
         peers = server_config.peers.len(),
+        policies = server_config.policies.len(),
         "config loaded"
     );
 
-    // Validate field-level rules, duplicates, and the group→peer dependency
-    // graph — all before any network call.
+    // Validate field-level rules, duplicates, and the dependency graph
+    // (groups→peers, policies→groups) — all before any network call.
     engine::dependency::validate_declarations(&server_config)?;
 
     println!(
-        "Validation passed: {} groups, {} peers.",
+        "Validation passed: {} groups, {} peers, {} policies.",
         server_config.groups.len(),
-        server_config.peers.len()
+        server_config.peers.len(),
+        server_config.policies.len()
     );
     Ok(())
 }
@@ -146,53 +148,50 @@ fn cmd_review(
 /// Present the analysis from a `plan` / analysis pass as human-readable lines.
 fn render_plan(scan: &engine::Scan, ledger: &Ledger) {
     if scan.statuses.is_empty() {
-        println!("no group resources in scope for this config");
+        println!("no resources in scope for this config");
         return;
     }
 
     println!("plan:");
     for status in &scan.statuses {
-        let key = Ledger::key("group", status.name());
+        let key = Ledger::key(status.kind(), status.name());
         let decision = ledger
             .entry(&key)
             .map(|e| e.decision)
             .unwrap_or(Decision::Pending);
 
+        let label = format!("{} {}", status.kind(), status.name());
         match status {
-            GroupStatus::InSync { name } => {
-                println!("  = {name:<24} in sync");
+            ResourceStatus::InSync { .. } => {
+                println!("  = {label:<32} in sync");
             }
-            GroupStatus::DeclaredNew { name } => {
-                println!("  + {name:<24} will be created");
+            ResourceStatus::DeclaredNew { .. } => {
+                println!("  + {label:<32} will be created");
             }
-            GroupStatus::ManualNew { name } => match decision {
-                Decision::Keep => println!("  ^ {name:<24} keep — group adopted"),
-                Decision::Discard => println!("  - {name:<24} discard — will be deleted on apply"),
-                _ => println!("  ! {name:<24} PENDING — created outside git"),
+            ResourceStatus::ManualNew { .. } => match decision {
+                Decision::Keep => println!("  ^ {label:<32} keep — resource adopted"),
+                Decision::Discard => println!("  - {label:<32} discard — will be deleted on apply"),
+                _ => println!("  ! {label:<32} PENDING — created outside git"),
             },
-            GroupStatus::ManualModified {
-                name,
-                declared,
-                live,
-            } => match decision {
-                Decision::Keep => println!("  ^ {name:<24} keep — manual membership adopted"),
+            ResourceStatus::ManualModified { declared, live, .. } => match decision {
+                Decision::Keep => println!("  ^ {label:<32} keep — manual change adopted"),
                 Decision::Discard => println!(
-                    "  ~ {name:<24} discard — membership restored on apply ({} → {})",
+                    "  ~ {label:<32} discard — restored on apply ({} → {})",
                     engine::display_members(live),
                     engine::display_members(declared)
                 ),
                 _ => println!(
-                    "  ! {name:<24} PENDING — membership modified outside git ({} → {})",
+                    "  ! {label:<32} PENDING — modified outside git ({} → {})",
                     engine::display_members(live),
                     engine::display_members(declared)
                 ),
             },
-            GroupStatus::ManualDeleted { name } => match decision {
-                Decision::Keep => println!("  ^ {name:<24} keep — deletion accepted"),
+            ResourceStatus::ManualDeleted { .. } => match decision {
+                Decision::Keep => println!("  ^ {label:<32} keep — deletion accepted"),
                 Decision::Discard => {
-                    println!("  + {name:<24} discard — will be restored on apply")
+                    println!("  + {label:<32} discard — will be restored on apply")
                 }
-                _ => println!("  ! {name:<24} PENDING — deleted outside git"),
+                _ => println!("  ! {label:<32} PENDING — deleted outside git"),
             },
         }
     }
@@ -202,20 +201,28 @@ fn render_plan(scan: &engine::Scan, ledger: &Ledger) {
 
 fn print_report(report: &engine::ApplyReport) {
     for change in report.changes() {
+        let (kind, name) = match change {
+            engine::Change::Created { kind, name }
+            | engine::Change::Unchanged { kind, name }
+            | engine::Change::Deleted { kind, name }
+            | engine::Change::Restored { kind, name }
+            | engine::Change::KeptManual { kind, name }
+            | engine::Change::SkippedPending { kind, name } => (*kind, name.as_str()),
+        };
         match change {
-            engine::Change::Created { name } => println!("+ created group \"{name}\""),
-            engine::Change::Unchanged { name } => println!("= group \"{name}\" already in sync"),
-            engine::Change::Deleted { name } => {
-                println!("- deleted group \"{name}\" (rejected manual group)")
+            engine::Change::Created { .. } => println!("+ created {kind} \"{name}\""),
+            engine::Change::Unchanged { .. } => println!("= {kind} \"{name}\" already in sync"),
+            engine::Change::Deleted { .. } => {
+                println!("- deleted {kind} \"{name}\" (rejected manual resource)")
             }
-            engine::Change::Restored { name } => {
-                println!("+ restored group \"{name}\" (discarded manual change)")
+            engine::Change::Restored { .. } => {
+                println!("+ restored {kind} \"{name}\" (discarded manual change)")
             }
-            engine::Change::KeptManual { name } => {
-                println!("^ kept manual group \"{name}\"")
+            engine::Change::KeptManual { .. } => {
+                println!("^ kept manual {kind} \"{name}\"")
             }
-            engine::Change::SkippedPending { name } => {
-                println!("! group \"{name}\" skipped — pending review")
+            engine::Change::SkippedPending { .. } => {
+                println!("! {kind} \"{name}\" skipped — pending review")
             }
         }
     }

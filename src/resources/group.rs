@@ -2,6 +2,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::resources::errors::ResourceError;
 use crate::resources::names::validate_name;
+use crate::resources::Resource;
 
 /// A NetBird group: a named collection of peers.
 ///
@@ -42,6 +43,16 @@ impl Group {
         }
 
         Ok(())
+    }
+}
+
+impl Resource for Group {
+    fn name(&self) -> &str {
+        &self.name
+    }
+
+    fn validate(&self) -> Result<(), ResourceError> {
+        self.validate()
     }
 }
 

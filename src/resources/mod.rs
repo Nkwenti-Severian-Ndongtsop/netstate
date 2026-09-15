@@ -2,3 +2,26 @@ pub mod errors;
 pub mod group;
 pub mod names;
 pub mod peer;
+pub mod policy;
+
+use crate::resources::errors::ResourceError;
+
+/// Ledger/resource kinds. The single source of truth for the string values
+/// used in ledger keys, scope checks, and error messages. `engine::kinds`
+/// re-exports these so the engine never depends on resources internals.
+pub const KIND_GROUP: &str = "group";
+pub const KIND_PEER: &str = "peer";
+pub const KIND_POLICY: &str = "policy";
+
+/// Common surface for every declarable NetBird resource.
+///
+/// Each resource module owns its field-level [`validate`] rules; the
+/// dependency resolver uses this trait to run them uniformly before any
+/// network call, and to detect duplicate names per kind.
+pub trait Resource {
+    /// Unique name within its kind.
+    fn name(&self) -> &str;
+
+    /// Field-level validation of this single resource definition.
+    fn validate(&self) -> Result<(), ResourceError>;
+}

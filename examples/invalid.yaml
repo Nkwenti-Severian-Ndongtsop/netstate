@@ -9,3 +9,17 @@ groups:
     description: This is fine
     peers:
       - peer-1
+
+peers:
+  - name: "another invalid name!"
+
+policies:
+  - name: "broken policy"
+    rules:
+      - name: "a rule"
+        action: accept
+        protocol: tcp
+        ports:
+          - "nonsense"
+        sources: [valid-group]
+        destinations: [valid-group]

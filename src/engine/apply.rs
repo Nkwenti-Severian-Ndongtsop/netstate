@@ -1,24 +1,28 @@
+use std::collections::HashMap;
+
 use crate::api::client::NetBirdClient;
 use crate::api::groups::GroupRequest;
+use crate::api::policies::{PolicyRequest, PolicyRuleRequest};
 use crate::config::server::ServerConfig;
 use crate::config::tool::{ManualChangeMode, ToolConfig};
-use crate::engine::diff::GroupStatus;
-use crate::engine::kinds::KIND_GROUP;
+use crate::engine::diff::ResourceStatus;
+use crate::engine::kinds::{KIND_GROUP, KIND_POLICY};
 use crate::engine::scan::{self, Scan};
 use crate::engine::state::{
-    group_spec_hash, now_epoch_secs, Decision, HistoryEvent, Ledger, Origin,
+    group_spec_hash, now_epoch_secs, policy_spec_hash, Decision, HistoryEvent, Ledger, Origin,
 };
 use crate::errors::NetstateError;
+use crate::resources::policy::declared_policy_spec;
 
 /// What `apply` intended to do (or did) to a declared/live resource.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Change {
-    Created { name: String },
-    Unchanged { name: String },
-    Deleted { name: String },
-    Restored { name: String },
-    KeptManual { name: String },
-    SkippedPending { name: String },
+    Created { kind: &'static str, name: String },
+    Unchanged { kind: &'static str, name: String },
+    Deleted { kind: &'static str, name: String },
+    Restored { kind: &'static str, name: String },
+    KeptManual { kind: &'static str, name: String },
+    SkippedPending { kind: &'static str, name: String },
 }
 
 /// Human-readable summary of what an `apply` run did.
@@ -73,8 +77,12 @@ impl ApplyReport {
     }
 }
 
-/// Apply the declared state for groups, honoring per-resource decisions and
-/// the configured `manualChanges.mode`.
+/// Apply the declared state for all enabled kinds, honoring per-resource
+/// decisions and the configured `manualChanges.mode`.
+///
+/// Ordering matters: groups are reconciled first (creates/restores update a
+/// live group-id map), then policies, which may reference groups that were
+/// just created.
 pub async fn apply(
     client: &NetBirdClient,
     server: &ServerConfig,
@@ -85,97 +93,322 @@ pub async fn apply(
     let mode = tool.manual_change_mode();
     let mut report = ApplyReport::default();
 
-    for status in &scan.statuses {
-        let key = Ledger::key(KIND_GROUP, status.name());
-        let decision = ledger
-            .entry(&key)
-            .map(|e| e.decision)
-            .unwrap_or(Decision::Pending);
+    // Live group ids plus any groups this run creates/restores, so a policy
+    // can reference a group created in the same apply.
+    let mut group_id_by_name: HashMap<String, String> = scan.group_id_by_name.clone();
 
-        match status {
-            GroupStatus::InSync { name } => {
-                report
-                    .changes
-                    .push(Change::Unchanged { name: name.clone() });
-            }
-            GroupStatus::DeclaredNew { name } => {
-                let member_ids = membership_ids(server, &scan, name)?;
-                create_group(client, server, name, member_ids, ledger).await?;
-                report.changes.push(Change::Created { name: name.clone() });
-            }
-            GroupStatus::ManualNew { name } => match resolve_manual_new(mode, decision) {
-                ResolvedAction::StdDelete => {
-                    if let Some(id) = scan.live_by_name.get(name) {
-                        client.delete_group(id).await?;
-                        record_deleted(ledger, name);
-                        report.changes.push(Change::Deleted { name: name.clone() });
-                    }
-                }
-                ResolvedAction::None => {
-                    report
-                        .changes
-                        .push(Change::KeptManual { name: name.clone() });
-                }
-                ResolvedAction::Skip => {
-                    report
-                        .changes
-                        .push(Change::SkippedPending { name: name.clone() });
-                }
-                ResolvedAction::StdRestore => {
-                    report.changes.push(Change::Restored { name: name.clone() });
-                }
-            },
-            GroupStatus::ManualModified { name, .. } => {
-                match resolve_manual_modified(mode, decision) {
-                    ResolvedAction::StdRestore => {
-                        restore_group_membership(client, server, &scan, name, ledger).await?;
-                        report.changes.push(Change::Restored { name: name.clone() });
-                    }
-                    ResolvedAction::None => {
-                        report
-                            .changes
-                            .push(Change::KeptManual { name: name.clone() });
-                    }
-                    ResolvedAction::Skip => {
-                        report
-                            .changes
-                            .push(Change::SkippedPending { name: name.clone() });
-                    }
-                    ResolvedAction::StdDelete => {
-                        report.changes.push(Change::Deleted { name: name.clone() });
-                    }
-                }
-            }
-            GroupStatus::ManualDeleted { name } => match resolve_manual_deleted(mode, decision) {
-                ResolvedAction::StdRestore => {
-                    let member_ids = membership_ids(server, &scan, name)?;
-                    create_group(client, server, name, member_ids, ledger).await?;
-                    report.changes.push(Change::Restored { name: name.clone() });
-                }
-                ResolvedAction::None => {
-                    report
-                        .changes
-                        .push(Change::KeptManual { name: name.clone() });
-                }
-                ResolvedAction::Skip => {
-                    report
-                        .changes
-                        .push(Change::SkippedPending { name: name.clone() });
-                }
-                ResolvedAction::StdDelete => {
-                    report.changes.push(Change::Deleted { name: name.clone() });
-                }
-            },
-        }
+    let mut ctx = ApplyCtx {
+        client,
+        server,
+        scan: &scan,
+        ledger,
+        mode,
+    };
+
+    let group_statuses: Vec<&ResourceStatus> = ctx
+        .scan
+        .statuses
+        .iter()
+        .filter(|s| s.kind() == KIND_GROUP)
+        .collect();
+    for status in group_statuses {
+        apply_group(&mut ctx, status, &mut group_id_by_name, &mut report).await?;
+    }
+
+    let policy_statuses: Vec<&ResourceStatus> = ctx
+        .scan
+        .statuses
+        .iter()
+        .filter(|s| s.kind() == KIND_POLICY)
+        .collect();
+    for status in policy_statuses {
+        apply_policy(&mut ctx, status, &group_id_by_name, &mut report).await?;
     }
 
     Ok(report)
 }
 
+/// Immutable context shared across per-resource apply steps.
+struct ApplyCtx<'a> {
+    client: &'a NetBirdClient,
+    server: &'a ServerConfig,
+    scan: &'a Scan,
+    ledger: &'a mut Ledger,
+    mode: ManualChangeMode,
+}
+
+async fn apply_group(
+    ctx: &mut ApplyCtx<'_>,
+    status: &ResourceStatus,
+    group_id_by_name: &mut HashMap<String, String>,
+    report: &mut ApplyReport,
+) -> Result<(), NetstateError> {
+    let client = ctx.client;
+    let server = ctx.server;
+    let ledger = &mut *ctx.ledger;
+    let scan = ctx.scan;
+    let mode = ctx.mode;
+    let kind = KIND_GROUP;
+    let name = status.name();
+    let decision = decision_for(ledger, kind, name);
+
+    match status {
+        ResourceStatus::InSync { name, .. } => {
+            report.changes.push(Change::Unchanged {
+                kind,
+                name: name.clone(),
+            });
+        }
+        ResourceStatus::DeclaredNew { name, .. } => {
+            let member_ids = membership_ids(server, scan, name)?;
+            create_group(client, server, name, member_ids, group_id_by_name, ledger).await?;
+            report.changes.push(Change::Created {
+                kind,
+                name: name.clone(),
+            });
+        }
+        ResourceStatus::ManualNew { name, .. } => match resolve_manual_new(mode, decision) {
+            ResolvedAction::StdDelete => {
+                if let Some(id) = scan.group_id_by_name.get(name) {
+                    client.delete_group(id).await?;
+                    record_deleted(ledger, kind, name);
+                    report.changes.push(Change::Deleted {
+                        kind,
+                        name: name.clone(),
+                    });
+                }
+            }
+            ResolvedAction::None => {
+                report.changes.push(Change::KeptManual {
+                    kind,
+                    name: name.clone(),
+                });
+            }
+            ResolvedAction::Skip => {
+                report.changes.push(Change::SkippedPending {
+                    kind,
+                    name: name.clone(),
+                });
+            }
+            ResolvedAction::StdRestore => {
+                report.changes.push(Change::Restored {
+                    kind,
+                    name: name.clone(),
+                });
+            }
+        },
+        ResourceStatus::ManualModified { name, .. } => {
+            match resolve_manual_modified(mode, decision) {
+                ResolvedAction::StdRestore => {
+                    restore_group_membership(client, server, scan, name, ledger).await?;
+                    report.changes.push(Change::Restored {
+                        kind,
+                        name: name.clone(),
+                    });
+                }
+                ResolvedAction::None => {
+                    report.changes.push(Change::KeptManual {
+                        kind,
+                        name: name.clone(),
+                    });
+                }
+                ResolvedAction::Skip => {
+                    report.changes.push(Change::SkippedPending {
+                        kind,
+                        name: name.clone(),
+                    });
+                }
+                ResolvedAction::StdDelete => {
+                    report.changes.push(Change::Deleted {
+                        kind,
+                        name: name.clone(),
+                    });
+                }
+            }
+        }
+        ResourceStatus::ManualDeleted { name, .. } => {
+            match resolve_manual_deleted(mode, decision) {
+                ResolvedAction::StdRestore => {
+                    let member_ids = membership_ids(server, scan, name)?;
+                    create_group(client, server, name, member_ids, group_id_by_name, ledger)
+                        .await?;
+                    report.changes.push(Change::Restored {
+                        kind,
+                        name: name.clone(),
+                    });
+                }
+                ResolvedAction::None => {
+                    report.changes.push(Change::KeptManual {
+                        kind,
+                        name: name.clone(),
+                    });
+                }
+                ResolvedAction::Skip => {
+                    report.changes.push(Change::SkippedPending {
+                        kind,
+                        name: name.clone(),
+                    });
+                }
+                ResolvedAction::StdDelete => {
+                    report.changes.push(Change::Deleted {
+                        kind,
+                        name: name.clone(),
+                    });
+                }
+            }
+        }
+    }
+
+    Ok(())
+}
+
+async fn apply_policy(
+    ctx: &mut ApplyCtx<'_>,
+    status: &ResourceStatus,
+    group_id_by_name: &HashMap<String, String>,
+    report: &mut ApplyReport,
+) -> Result<(), NetstateError> {
+    let client = ctx.client;
+    let server = ctx.server;
+    let ledger = &mut *ctx.ledger;
+    let scan = ctx.scan;
+    let mode = ctx.mode;
+    let kind = KIND_POLICY;
+    let name = status.name();
+    let decision = decision_for(ledger, kind, name);
+
+    match status {
+        ResourceStatus::InSync { name, .. } => {
+            report.changes.push(Change::Unchanged {
+                kind,
+                name: name.clone(),
+            });
+        }
+        ResourceStatus::DeclaredNew { name, .. } => {
+            let request = build_policy_request(server, name, group_id_by_name)?;
+            let created = client.create_policy(&request).await?;
+            record_policy_applied(ledger, server, name);
+            tracing::info!(policy = %created.name, id = %created.id, "created policy");
+            report.changes.push(Change::Created {
+                kind,
+                name: name.clone(),
+            });
+        }
+        ResourceStatus::ManualNew { name, .. } => match resolve_manual_new(mode, decision) {
+            // Reject mode never auto-deletes policies: they are typically
+            // wired up to the NetBird dashboard and a blind delete could take
+            // down legitimate routing. Only an *explicit* `review --discard`
+            // deletes a manual policy.
+            ResolvedAction::StdDelete if decision == Decision::Discard => {
+                if let Some(id) = scan.policy_id_by_name.get(name) {
+                    client.delete_policy(id).await?;
+                    record_deleted(ledger, kind, name);
+                    report.changes.push(Change::Deleted {
+                        kind,
+                        name: name.clone(),
+                    });
+                }
+            }
+            ResolvedAction::StdDelete => {
+                tracing::warn!(
+                    policy = %name,
+                    "manual policy kept in reject mode; netstate never auto-deletes \
+                     policies, use `review --discard {name}` to remove it"
+                );
+                report.changes.push(Change::KeptManual {
+                    kind,
+                    name: name.clone(),
+                });
+            }
+            ResolvedAction::None => {
+                report.changes.push(Change::KeptManual {
+                    kind,
+                    name: name.clone(),
+                });
+            }
+            ResolvedAction::Skip => {
+                report.changes.push(Change::SkippedPending {
+                    kind,
+                    name: name.clone(),
+                });
+            }
+            ResolvedAction::StdRestore => {
+                report.changes.push(Change::Restored {
+                    kind,
+                    name: name.clone(),
+                });
+            }
+        },
+        ResourceStatus::ManualModified { name, .. } => {
+            match resolve_manual_modified(mode, decision) {
+                ResolvedAction::StdRestore => {
+                    restore_policy(client, server, scan, name, group_id_by_name, ledger).await?;
+                    report.changes.push(Change::Restored {
+                        kind,
+                        name: name.clone(),
+                    });
+                }
+                ResolvedAction::None => {
+                    report.changes.push(Change::KeptManual {
+                        kind,
+                        name: name.clone(),
+                    });
+                }
+                ResolvedAction::Skip => {
+                    report.changes.push(Change::SkippedPending {
+                        kind,
+                        name: name.clone(),
+                    });
+                }
+                ResolvedAction::StdDelete => {
+                    report.changes.push(Change::Deleted {
+                        kind,
+                        name: name.clone(),
+                    });
+                }
+            }
+        }
+        ResourceStatus::ManualDeleted { name, .. } => {
+            match resolve_manual_deleted(mode, decision) {
+                ResolvedAction::StdRestore => {
+                    let request = build_policy_request(server, name, group_id_by_name)?;
+                    let created = client.create_policy(&request).await?;
+                    record_policy_applied(ledger, server, name);
+                    tracing::info!(policy = %created.name, id = %created.id, "restored policy");
+                    report.changes.push(Change::Restored {
+                        kind,
+                        name: name.clone(),
+                    });
+                }
+                ResolvedAction::None => {
+                    report.changes.push(Change::KeptManual {
+                        kind,
+                        name: name.clone(),
+                    });
+                }
+                ResolvedAction::Skip => {
+                    report.changes.push(Change::SkippedPending {
+                        kind,
+                        name: name.clone(),
+                    });
+                }
+                ResolvedAction::StdDelete => {
+                    report.changes.push(Change::Deleted {
+                        kind,
+                        name: name.clone(),
+                    });
+                }
+            }
+        }
+    }
+
+    Ok(())
+}
+
 /// Non-API choices the apply engine can make for a status.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum ResolvedAction {
-    /// Do something concrete: delete a manual-new group, restore declared.
+    /// Do something concrete: delete a manual-new resource, restore declared.
     StdDelete,
     StdRestore,
     /// Leave the live state alone (keep-accepted, or nothing to do).
@@ -211,6 +444,13 @@ fn resolve_manual_deleted(mode: ManualChangeMode, decision: Decision) -> Resolve
     }
 }
 
+fn decision_for(ledger: &Ledger, kind: &str, name: &str) -> Decision {
+    ledger
+        .entry(&Ledger::key(kind, name))
+        .map(|e| e.decision)
+        .unwrap_or(Decision::Pending)
+}
+
 /// Map a declared group's member peers to their live API ids.
 ///
 /// Every name must have passed the peer-existence check in `scan`, so a
@@ -241,6 +481,75 @@ fn membership_ids(
         .collect()
 }
 
+/// Build the API request that reproduces a declared policy.
+///
+/// Sources/destinations are group names; they must resolve to live group ids
+/// (from the scan, including groups created earlier in this run).
+fn build_policy_request(
+    server: &ServerConfig,
+    name: &str,
+    group_id_by_name: &HashMap<String, String>,
+) -> Result<PolicyRequest, NetstateError> {
+    let policy = server
+        .policies
+        .iter()
+        .find(|p| p.name == name)
+        .ok_or_else(|| {
+            NetstateError::Internal(format!("declared policy '{name}' vanished during apply"))
+        })?;
+
+    let rules = policy
+        .rules
+        .iter()
+        .map(|rule| {
+            let sources = resolve_groups(&rule.sources, group_id_by_name, name, &rule.name)?;
+            let destinations =
+                resolve_groups(&rule.destinations, group_id_by_name, name, &rule.name)?;
+            Ok(PolicyRuleRequest {
+                name: rule.name.clone(),
+                description: rule.description.clone(),
+                enabled: rule.enabled,
+                action: rule.action,
+                bidirectional: rule.bidirectional,
+                protocol: rule.protocol,
+                port_ranges: crate::resources::policy::canonical_ports(
+                    &rule.ports,
+                    &rule.port_ranges,
+                ),
+                sources,
+                destinations,
+            })
+        })
+        .collect::<Result<Vec<_>, NetstateError>>()?;
+
+    Ok(PolicyRequest {
+        name: policy.name.clone(),
+        description: policy.description.clone(),
+        enabled: policy.enabled,
+        source_posture_checks: vec![],
+        rules,
+    })
+}
+
+fn resolve_groups(
+    names: &[String],
+    group_id_by_name: &HashMap<String, String>,
+    policy: &str,
+    rule: &str,
+) -> Result<Vec<String>, NetstateError> {
+    names
+        .iter()
+        .map(|group| {
+            group_id_by_name.get(group).cloned().ok_or_else(|| {
+                NetstateError::Internal(format!(
+                    "policy '{policy}' rule '{rule}' references group '{group}' \
+                     which has no live id during apply"
+                ))
+            })
+        })
+        .collect()
+}
+
 /// Create the declared group (shared by create and restore paths) with its
 /// declared membership applied in the same call, then record it as applied.
 async fn create_group(
@@ -248,6 +557,7 @@ async fn create_group(
     server: &ServerConfig,
     name: &str,
     member_ids: Vec<String>,
+    group_id_by_name: &mut HashMap<String, String>,
     ledger: &mut Ledger,
 ) -> Result<(), NetstateError> {
     let group = server
@@ -266,6 +576,7 @@ async fn create_group(
         .await?;
 
     tracing::info!(group = %group.name, id = %created.id, "created group");
+    group_id_by_name.insert(group.name.clone(), created.id);
 
     let key = Ledger::key(KIND_GROUP, name);
     let entry = ledger.entry_mut_or_default(&key);
@@ -299,7 +610,7 @@ async fn restore_group_membership(
             NetstateError::Internal(format!("declared group '{name}' vanished during apply"))
         })?;
 
-    let id = scan.live_by_name.get(name).ok_or_else(|| {
+    let id = scan.group_id_by_name.get(name).ok_or_else(|| {
         NetstateError::Internal(format!("live group '{name}' vanished during apply"))
     })?;
     let member_ids = membership_ids(server, scan, name)?;
@@ -315,26 +626,51 @@ async fn restore_group_membership(
         .await?;
 
     tracing::info!(group = %group.name, "restored declared group membership");
-    record_applied_spec(ledger, name, &group_spec_hash(&group.name, &group.peers));
+    record_applied_spec(
+        ledger,
+        KIND_GROUP,
+        name,
+        &group_spec_hash(&group.name, &group.peers),
+    );
     Ok(())
 }
 
-/// Record that a manual-new group was rejected and deleted.
-fn record_deleted(ledger: &mut Ledger, name: &str) {
-    let key = Ledger::key(KIND_GROUP, name);
+/// Restore a declared policy after a discarded manual change: replace the
+/// whole policy (and its rules) so it matches the declaration.
+async fn restore_policy(
+    client: &NetBirdClient,
+    server: &ServerConfig,
+    scan: &Scan,
+    name: &str,
+    group_id_by_name: &HashMap<String, String>,
+    ledger: &mut Ledger,
+) -> Result<(), NetstateError> {
+    let id = scan.policy_id_by_name.get(name).ok_or_else(|| {
+        NetstateError::Internal(format!("live policy '{name}' vanished during apply"))
+    })?;
+    let request = build_policy_request(server, name, group_id_by_name)?;
+    let updated = client.update_policy(id, &request).await?;
+    record_policy_applied(ledger, server, name);
+    tracing::info!(policy = %updated.name, "restored declared policy");
+    Ok(())
+}
+
+/// Record that a manual-new resource was rejected and deleted.
+fn record_deleted(ledger: &mut Ledger, kind: &str, name: &str) {
+    let key = Ledger::key(kind, name);
     let entry = ledger.entry_mut_or_default(&key);
     entry.decision = Decision::Discard;
     entry.origin = Origin::Manual;
     entry.history.push(HistoryEvent {
         at: now_epoch_secs(),
         event: "discard".to_string(),
-        detail: "rejected manual group; deleted".to_string(),
+        detail: format!("rejected manual {kind}; deleted"),
     });
 }
 
 /// Record that a resource's live state matches the declared spec again.
-fn record_applied_spec(ledger: &mut Ledger, name: &str, hash: &str) {
-    let key = Ledger::key(KIND_GROUP, name);
+fn record_applied_spec(ledger: &mut Ledger, kind: &str, name: &str, hash: &str) {
+    let key = Ledger::key(kind, name);
     let entry = ledger.entry_mut_or_default(&key);
     entry.decision = Decision::Applied;
     entry.origin = Origin::Declared;
@@ -342,7 +678,28 @@ fn record_applied_spec(ledger: &mut Ledger, name: &str, hash: &str) {
     entry.history.push(HistoryEvent {
         at: now_epoch_secs(),
         event: "discard".to_string(),
-        detail: "rejected manual change; restored declared state".to_string(),
+        detail: format!("rejected manual change to {kind}; restored declared state"),
+    });
+}
+
+/// Record a policy as applied after create/restore.
+fn record_policy_applied(ledger: &mut Ledger, server: &ServerConfig, name: &str) {
+    let policy = server
+        .policies
+        .iter()
+        .find(|p| p.name == name)
+        .expect("declared policy vanished during apply bookkeeping");
+    let hash = policy_spec_hash(&declared_policy_spec(policy));
+    let key = Ledger::key(KIND_POLICY, name);
+    let entry = ledger.entry_mut_or_default(&key);
+    entry.declared_hash = Some(hash.clone());
+    entry.applied_hash = Some(hash);
+    entry.origin = Origin::Declared;
+    entry.decision = Decision::Applied;
+    entry.history.push(HistoryEvent {
+        at: now_epoch_secs(),
+        event: "apply".to_string(),
+        detail: "applied declared policy".to_string(),
     });
 }
 
@@ -413,6 +770,7 @@ mod apply_tests {
         let config = ServerConfig {
             groups: vec![],
             peers: vec![],
+            policies: vec![],
         };
         let mut ledger = Ledger::default();
 
@@ -423,7 +781,7 @@ mod apply_tests {
         assert_eq!(report.deleted(), 1);
         assert!(matches!(
             report.changes(),
-            [Change::Deleted { name }] if name == "rogue"
+            [Change::Deleted { kind, name }] if *kind == KIND_GROUP && name == "rogue"
         ));
         assert_eq!(
             ledger
@@ -442,6 +800,7 @@ mod apply_tests {
         let config = ServerConfig {
             groups: vec![],
             peers: vec![],
+            policies: vec![],
         };
         let mut ledger = Ledger::default();
 
@@ -452,7 +811,7 @@ mod apply_tests {
         assert_eq!(report.pending(), 1);
         assert!(matches!(
             report.changes(),
-            [Change::SkippedPending { name }] if name == "rogue"
+            [Change::SkippedPending { kind, name }] if *kind == KIND_GROUP && name == "rogue"
         ));
         let requests = server.received_requests().await.unwrap();
         let deletes: Vec<_> = requests
@@ -473,6 +832,7 @@ mod apply_tests {
         let config = ServerConfig {
             groups: vec![],
             peers: vec![],
+            policies: vec![],
         };
         let mut ledger = Ledger::default();
         ledger.resources.insert(
@@ -490,7 +850,7 @@ mod apply_tests {
         assert_eq!(report.kept(), 1);
         assert!(matches!(
             report.changes(),
-            [Change::KeptManual { name }] if name == "rogue"
+            [Change::KeptManual { kind, name }] if *kind == KIND_GROUP && name == "rogue"
         ));
     }
 
@@ -503,6 +863,7 @@ mod apply_tests {
         let config = ServerConfig {
             groups: vec![],
             peers: vec![],
+            policies: vec![],
         };
         let mut ledger = Ledger::default();
         ledger.resources.insert(
@@ -546,6 +907,7 @@ mod apply_tests {
                 source_file: None,
             }],
             peers: vec![],
+            policies: vec![],
         };
         let mut ledger = Ledger::default();
         ledger.resources.insert(
@@ -567,7 +929,7 @@ mod apply_tests {
         assert_eq!(report.added(), 1);
         assert!(matches!(
             report.changes(),
-            [Change::Restored { name }] if name == "prod"
+            [Change::Restored { kind, name }] if *kind == KIND_GROUP && name == "prod"
         ));
         assert_eq!(
             ledger
@@ -575,6 +937,47 @@ mod apply_tests {
                 .unwrap()
                 .decision,
             Decision::Applied
+        );
+    }
+
+    #[tokio::test]
+    async fn reject_mode_never_auto_deletes_manual_policy() {
+        let server = MockServer::start().await;
+        mock_groups_all(&server).await;
+        Mock::given(method("GET"))
+            .and(path("/api/policies"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!([
+                {
+                    "id": "default-pol",
+                    "name": "Dashboard Default",
+                    "description": "",
+                    "enabled": true,
+                    "rules": []
+                }
+            ])))
+            .mount(&server)
+            .await;
+
+        let config = ServerConfig {
+            groups: vec![],
+            peers: vec![],
+            policies: vec![],
+        };
+        let mut ledger = Ledger::default();
+        let client = client_for(&server.uri()).await;
+
+        // reject mode would resolve ManualNew -> StdDelete, but policies must
+        // not be auto-deleted: the guard keeps it and warns instead.
+        let report = apply(&client, &config, &policy_tool("reject"), &mut ledger)
+            .await
+            .unwrap();
+        assert_eq!(report.kept(), 1);
+        assert_eq!(report.deleted(), 0);
+
+        let requests = server.received_requests().await.unwrap();
+        assert!(
+            requests.iter().all(|r| r.method.as_str() != "DELETE"),
+            "no policy may ever be auto-deleted in reject mode"
         );
     }
 
@@ -624,6 +1027,7 @@ mod apply_tests {
                 description: String::new(),
                 source_file: None,
             }],
+            policies: vec![],
         };
         let mut ledger = Ledger::default();
         ledger.resources.insert(
@@ -643,7 +1047,7 @@ mod apply_tests {
         assert_eq!(report.added(), 1);
         assert!(matches!(
             report.changes(),
-            [Change::Restored { name }] if name == "prod"
+            [Change::Restored { kind, name }] if *kind == KIND_GROUP && name == "prod"
         ));
 
         let requests = server.received_requests().await.unwrap();
@@ -681,6 +1085,7 @@ mod apply_tests {
                 description: String::new(),
                 source_file: None,
             }],
+            policies: vec![],
         };
         let mut ledger = Ledger::default();
         let client = client_for(&server.uri()).await;
@@ -689,5 +1094,264 @@ mod apply_tests {
             .await
             .unwrap_err();
         assert!(matches!(err, NetstateError::Unreconcilable(_)));
+    }
+
+    // --- policy reconciliation ---
+
+    fn declared_policy(name: &str, sources: &[&str]) -> crate::resources::policy::Policy {
+        crate::resources::policy::Policy {
+            name: name.to_string(),
+            description: String::new(),
+            enabled: true,
+            rules: vec![crate::resources::policy::Rule {
+                name: "ssh".to_string(),
+                description: String::new(),
+                enabled: true,
+                action: crate::resources::policy::PolicyAction::Accept,
+                bidirectional: false,
+                protocol: crate::resources::policy::PolicyProtocol::All,
+                ports: vec![],
+                port_ranges: vec![],
+                sources: sources.iter().map(|s| s.to_string()).collect(),
+                destinations: vec!["all-hosts".to_string()],
+            }],
+            source_file: None,
+        }
+    }
+
+    fn policy_tool(mode: &str) -> ToolConfig {
+        ToolConfig {
+            manual_changes: ManualChangesConfig {
+                mode: mode.to_string(),
+            },
+            resources: vec![KIND_POLICY.to_string()],
+            state_file: None,
+            netbird: NetbirdConfig::default(),
+        }
+    }
+
+    // Policy rule sources/destinations must resolve to *declared* groups
+    // (the dependency graph demands it), so tests always declare them too.
+    fn group(name: &str) -> Group {
+        Group {
+            name: name.to_string(),
+            description: String::new(),
+            peers: vec![],
+            source_file: None,
+        }
+    }
+
+    async fn mock_groups_all(server: &MockServer) {
+        Mock::given(method("GET"))
+            .and(path("/api/groups"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!([
+                { "id": "admins-g", "name": "admins" },
+                { "id": "all-g", "name": "all-hosts" }
+            ])))
+            .mount(server)
+            .await;
+    }
+
+    #[tokio::test]
+    async fn declared_policy_is_created_with_resolved_group_ids() {
+        let server = MockServer::start().await;
+        mock_groups_all(&server).await;
+        Mock::given(method("GET"))
+            .and(path("/api/policies"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!([])))
+            .mount(&server)
+            .await;
+        Mock::given(method("POST"))
+            .and(path("/api/policies"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "id": "pol-1",
+                "name": "allow-ssh"
+            })))
+            .mount(&server)
+            .await;
+
+        let config = ServerConfig {
+            groups: vec![group("admins"), group("all-hosts")],
+            peers: vec![],
+            policies: vec![declared_policy("allow-ssh", &["admins"])],
+        };
+        let mut ledger = Ledger::default();
+        let client = client_for(&server.uri()).await;
+
+        let report = apply(&client, &config, &policy_tool("review"), &mut ledger)
+            .await
+            .unwrap();
+
+        assert_eq!(report.added(), 1);
+        let requests = server.received_requests().await.unwrap();
+        let post = requests
+            .iter()
+            .find(|r| r.method.as_str() == "POST")
+            .expect("POST issued to create policy");
+        let body: serde_json::Value = serde_json::from_slice(&post.body).unwrap();
+        assert_eq!(body["name"], "allow-ssh");
+        assert_eq!(
+            body["rules"][0]["sources"],
+            json!(["admins-g"]),
+            "declared source group name resolved to live id"
+        );
+        assert_eq!(body["rules"][0]["destinations"], json!(["all-g"]));
+
+        let entry = ledger.entry(&Ledger::key("policy", "allow-ssh")).unwrap();
+        assert_eq!(entry.decision, Decision::Applied);
+        assert!(entry.applied_hash.is_some());
+    }
+
+    #[tokio::test]
+    async fn policy_created_after_group_created_in_same_run() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/api/groups"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!([
+                { "id": "all-g", "name": "all-hosts" }
+            ])))
+            .mount(&server)
+            .await;
+        mock_no_peers(&server).await;
+        Mock::given(method("GET"))
+            .and(path("/api/policies"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!([])))
+            .mount(&server)
+            .await;
+        Mock::given(method("POST"))
+            .and(path("/api/groups"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "id": "admins-g",
+                "name": "admins"
+            })))
+            .mount(&server)
+            .await;
+        Mock::given(method("POST"))
+            .and(path("/api/policies"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "id": "pol-1",
+                "name": "allow-ssh"
+            })))
+            .mount(&server)
+            .await;
+
+        let config = ServerConfig {
+            groups: vec![group("admins"), group("all-hosts")],
+            peers: vec![],
+            policies: vec![declared_policy("allow-ssh", &["admins"])],
+        };
+        let mut ledger = Ledger::default();
+        let client = client_for(&server.uri()).await;
+
+        // both kinds enabled
+        let tool = ToolConfig {
+            manual_changes: ManualChangesConfig {
+                mode: "review".to_string(),
+            },
+            resources: vec![KIND_GROUP.to_string(), KIND_POLICY.to_string()],
+            state_file: None,
+            netbird: NetbirdConfig::default(),
+        };
+
+        let report = apply(&client, &config, &tool, &mut ledger).await.unwrap();
+        assert_eq!(report.added(), 2, "group + policy created");
+
+        let requests = server.received_requests().await.unwrap();
+        let posts: Vec<_> = requests
+            .iter()
+            .filter(|r| r.method.as_str() == "POST")
+            .collect();
+        assert_eq!(posts.len(), 2, "two POSTs: group then policy");
+        let group_post = posts
+            .iter()
+            .position(|r| r.url.path() == "/api/groups")
+            .expect("group POST");
+        let policy_post = posts
+            .iter()
+            .position(|r| r.url.path() == "/api/policies")
+            .expect("policy POST");
+        assert!(
+            group_post < policy_post,
+            "group must be created before the policy that references it"
+        );
+        let body: serde_json::Value = serde_json::from_slice(&posts[policy_post].body).unwrap();
+        assert_eq!(
+            body["rules"][0]["sources"],
+            json!(["admins-g"]),
+            "recently created group resolved for policy"
+        );
+    }
+
+    #[tokio::test]
+    async fn discarded_policy_drift_is_restored_with_put() {
+        let server = MockServer::start().await;
+        mock_groups_all(&server).await;
+        Mock::given(method("GET"))
+            .and(path("/api/policies"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!([
+                {
+                    "id": "pol-1",
+                    "name": "allow-ssh",
+                    "description": "",
+                    "enabled": false,
+                    "rules": [
+                        {
+                            "id": "r1",
+                            "name": "ssh",
+                            "description": "",
+                            "enabled": false,
+                            "action": "accept",
+                            "bidirectional": false,
+                            "protocol": "tcp",
+                            "ports": ["22"],
+                            "port_ranges": [],
+                            "sources": [{ "id": "admins-g", "name": "admins" }],
+                            "destinations": [{ "id": "all-g", "name": "all-hosts" }]
+                        }
+                    ]
+                }
+            ])))
+            .mount(&server)
+            .await;
+        Mock::given(method("PUT"))
+            .and(path("/api/policies/pol-1"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "id": "pol-1",
+                "name": "allow-ssh"
+            })))
+            .mount(&server)
+            .await;
+
+        let config = ServerConfig {
+            groups: vec![group("admins"), group("all-hosts")],
+            peers: vec![],
+            policies: vec![declared_policy("allow-ssh", &["admins"])],
+        };
+        let mut ledger = Ledger::default();
+        ledger.resources.insert(
+            Ledger::key("policy", "allow-ssh"),
+            crate::engine::state::Entry {
+                decision: Decision::Discard,
+                ..crate::engine::state::Entry::new()
+            },
+        );
+
+        let client = client_for(&server.uri()).await;
+        let report = apply(&client, &config, &policy_tool("review"), &mut ledger)
+            .await
+            .unwrap();
+
+        assert_eq!(report.added(), 1);
+        let requests = server.received_requests().await.unwrap();
+        let put = requests
+            .iter()
+            .find(|r| r.method.as_str() == "PUT")
+            .expect("PUT issued to restore policy");
+        let body: serde_json::Value = serde_json::from_slice(&put.body).unwrap();
+        assert_eq!(body["enabled"], true);
+        assert_eq!(body["rules"][0]["enabled"], true);
+
+        let entry = ledger.entry(&Ledger::key("policy", "allow-ssh")).unwrap();
+        assert_eq!(entry.decision, Decision::Applied);
     }
 }

@@ -10,6 +10,17 @@ groups:
     peers:
       - staging-01
 
+  - name: ops
+    description: Operations staff access group
+    peers: []
+
+  - name: all-hosts
+    description: Every host in the network
+    peers:
+      - web-01
+      - web-02
+      - staging-01
+
 peers:
   - name: web-01
     description: Production web node 1
@@ -19,3 +30,49 @@ peers:
 
   - name: staging-01
     description: Staging node
+
+policies:
+  - name: allow-prod-web
+    description: Allow web traffic to production
+    enabled: true
+    rules:
+      - name: https
+        enabled: true
+        action: accept
+        bidirectional: true
+        protocol: tcp
+        ports:
+          - "443"
+        sources:
+          - prod-servers
+        destinations:
+          - prod-servers
+
+  - name: block-staging-public
+    description: Block public internet access from staging
+    enabled: true
+    rules:
+      - name: block-all
+        enabled: true
+        action: drop
+        bidirectional: true
+        protocol: all
+        sources:
+          - staging-servers
+        destinations:
+          - all-hosts
+
+  - name: allow-ssh
+    description: SSH into the fleet from the ops group
+    enabled: true
+    rules:
+      - name: ssh
+        enabled: true
+        action: accept
+        bidirectional: true
+        protocol: netbird-ssh
+        sources:
+          - ops
+        destinations:
+          - prod-servers
+          - staging-servers

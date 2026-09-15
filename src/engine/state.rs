@@ -5,26 +5,38 @@ use serde::{Deserialize, Serialize};
 use sha2::Digest;
 
 use crate::errors::NetstateError;
+use crate::resources::policy::PolicySpec;
 
 /// Version of the on-disk ledger format.
 pub const STATE_VERSION: u32 = 1;
 
+/// Canonical hash of any serde-serializable spec value.
+///
+/// serde_json serializes object keys in sorted order (without the
+/// "preserve_order" feature), so hashing is stable across runs and machines.
+/// Spec types must normalize list ordering themselves before being hashed
+/// (see `group_spec_hash`, `policy_spec_hash`, and the `PolicySpec` builders).
+pub fn spec_hash(value: &impl Serialize) -> String {
+    let bytes = serde_json::to_vec(value).expect("spec serialization cannot fail");
+    let mut hasher = sha2::Sha256::new();
+    hasher.update(&bytes);
+    hex_encode(&hasher.finalize())
+}
+
 /// Canonical hash for a group's declared spec.
 ///
 /// `peers` is sorted so that a reordering of the YAML list does not change
-/// the hash. serde_json serializes object keys in sorted order (without the
-/// "preserve_order" feature), so hashing is stable across runs and machines.
+/// the hash.
 pub fn group_spec_hash(name: &str, peers: &[String]) -> String {
     let mut sorted = peers.to_vec();
     sorted.sort();
 
-    let spec = serde_json::json!({ "name": name, "peers": sorted });
-    let bytes = serde_json::to_vec(&spec).expect("spec serialization cannot fail");
+    spec_hash(&serde_json::json!({ "name": name, "peers": sorted }))
+}
 
-    let mut hasher = sha2::Sha256::new();
-    hasher.update(&bytes);
-    let digest = hasher.finalize();
-    hex_encode(&digest)
+/// Canonical hash for a policy's declared/live spec.
+pub fn policy_spec_hash(spec: &PolicySpec) -> String {
+    spec_hash(spec)
 }
 
 fn hex_encode(bytes: &[u8]) -> String {
@@ -262,6 +274,49 @@ mod tests {
             serde_json::to_vec(&serde_json::json!({ "name": "devs", "peers": [] })).unwrap(),
         );
         assert_eq!(h, hex_encode(&hasher.finalize()));
+    }
+
+    #[test]
+    fn policy_spec_hash_is_stable_and_sensitive() {
+        use crate::resources::policy::{
+            declared_policy_spec, Policy, PolicyAction, PolicyProtocol, PortRange, RuleSpec,
+        };
+
+        let mut rule_a = RuleSpec {
+            name: "ssh".into(),
+            enabled: true,
+            action: PolicyAction::Accept,
+            protocol: PolicyProtocol::Tcp,
+            ports: vec![PortRange { start: 22, end: 22 }],
+            bidirectional: false,
+            sources: vec!["admins".into()],
+            destinations: vec!["prod".into()],
+        };
+        let spec_a = PolicySpec {
+            enabled: true,
+            rules: vec![rule_a.clone()],
+        };
+        let h_a = policy_spec_hash(&spec_a);
+
+        rule_a.ports = vec![PortRange {
+            start: 2222,
+            end: 2222,
+        }];
+        let spec_b = PolicySpec {
+            enabled: true,
+            rules: vec![rule_a],
+        };
+        assert_ne!(h_a, policy_spec_hash(&spec_b));
+        assert_eq!(h_a.len(), 64);
+
+        // declared_policy_spec + policy_spec_hash wire together
+        let policy: Policy = serde_yaml::from_str(
+            "name: p\nrules:\n  - name: ssh\n    action: accept\n    protocol: tcp\n    \
+             ports: [\"22\"]\n    sources: [admins]\n    destinations: [prod]\n",
+        )
+        .unwrap();
+        let hash = policy_spec_hash(&declared_policy_spec(&policy));
+        assert_eq!(hash.len(), 64);
     }
 
     #[test]

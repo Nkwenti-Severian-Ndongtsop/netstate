@@ -1,3 +1,6 @@
 /// Resource kinds used for ledger keys, scope checks, and error messages.
-pub const KIND_GROUP: &str = "group";
-pub const KIND_PEER: &str = "peer";
+///
+/// Defined in `crate::resources` (the bottom of the dependency stack) and
+/// re-exported here so the engine keeps a single short import path while
+/// avoiding a resources → engine dependency.
+pub use crate::resources::{KIND_GROUP, KIND_PEER, KIND_POLICY};
