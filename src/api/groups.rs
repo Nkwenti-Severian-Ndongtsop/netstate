@@ -38,9 +38,8 @@ impl NetBirdClient {
 
     /// Replace a group's configuration by ID.
     ///
-    /// Not yet used by `apply` (v0.1 is create-only for groups); this is the
-    /// entry point for name changes and peer-membership reconciliation (v0.3).
-    #[allow(dead_code)]
+    /// Used by v0.3 to reconcile the group's peer membership with the
+    /// declared `groups[].peers` list.
     pub async fn update_group(&self, id: &str, group: &GroupRequest) -> Result<GroupDto, ApiError> {
         let path = format!("/api/groups/{id}");
         self.put_json(&path, "group", Some(id), group).await
@@ -48,9 +47,7 @@ impl NetBirdClient {
 
     /// Delete a group by ID.
     ///
-    /// Not yet used by `apply` (v0.1 never deletes). This serves the
-    /// `review discard` path in v0.2 and declared-deletion later.
-    #[allow(dead_code)]
+    /// Used by the `review discard` path for manual-only groups.
     pub async fn delete_group(&self, id: &str) -> Result<(), ApiError> {
         let path = format!("/api/groups/{id}");
         self.delete(&path, "group", Some(id)).await

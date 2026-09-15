@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::resources::errors::ResourceError;
+use crate::resources::names::validate_name;
 
 /// A NetBird group: a named collection of peers.
 ///
@@ -13,9 +14,10 @@ pub struct Group {
     #[serde(default)]
     pub description: String,
 
-    /// Peer names that belong to this group.
-    /// In v0.1 these are declared but not yet reconciled (peers are
-    /// managed in v0.3).
+    /// Peer names that belong to this group. This is the single source of
+    /// truth for group membership: netstate reconciles the live group's
+    /// member list against these names (managed since v0.3). Every name must
+    /// also be declared in the `peers:` section.
     #[serde(default)]
     pub peers: Vec<String>,
 
@@ -30,7 +32,7 @@ impl Group {
     /// - Name is non-empty and contains only allowed characters.
     /// - Description, if present, is non-empty.
     pub fn validate(&self) -> Result<(), ResourceError> {
-        validate_name(&self.name)?;
+        validate_name("group", &self.name)?;
 
         if self.description.is_empty() {
             tracing::debug!(
@@ -43,53 +45,26 @@ impl Group {
     }
 }
 
-/// Validate a resource name: non-empty, alphanumeric/hyphens/underscores only.
-fn validate_name(name: &str) -> Result<(), ResourceError> {
-    if name.is_empty() {
-        return Err(ResourceError::InvalidName {
-            resource: "group".to_string(),
-            name: name.to_string(),
-            reason: "name must not be empty".to_string(),
-        });
-    }
-
-    if !name
-        .chars()
-        .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
-    {
-        return Err(ResourceError::InvalidName {
-            resource: "group".to_string(),
-            name: name.to_string(),
-            reason: format!(
-                "name contains invalid characters: '{name}'. \
-                 only ASCII alphanumeric, hyphens, and underscores are allowed."
-            ),
-        });
-    }
-
-    Ok(())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
     fn valid_names() {
-        assert!(validate_name("my-group").is_ok());
-        assert!(validate_name("group_1").is_ok());
-        assert!(validate_name("prod").is_ok());
-        assert!(validate_name("A").is_ok());
-        assert!(validate_name("web-01_prod").is_ok());
+        assert!(validate_name("group", "my-group").is_ok());
+        assert!(validate_name("group", "group_1").is_ok());
+        assert!(validate_name("group", "prod").is_ok());
+        assert!(validate_name("group", "A").is_ok());
+        assert!(validate_name("group", "web-01_prod").is_ok());
     }
 
     #[test]
     fn invalid_names() {
-        assert!(validate_name("").is_err());
-        assert!(validate_name("my group").is_err());
-        assert!(validate_name("group/v2").is_err());
-        assert!(validate_name("group:prod").is_err());
-        assert!(validate_name("group@prod").is_err());
+        assert!(validate_name("group", "").is_err());
+        assert!(validate_name("group", "my group").is_err());
+        assert!(validate_name("group", "group/v2").is_err());
+        assert!(validate_name("group", "group:prod").is_err());
+        assert!(validate_name("group", "group@prod").is_err());
     }
 
     #[test]

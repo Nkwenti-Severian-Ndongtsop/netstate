@@ -9,3 +9,13 @@ groups:
     description: Staging environment servers
     peers:
       - staging-01
+
+peers:
+  - name: web-01
+    description: Production web node 1
+
+  - name: web-02
+    description: Production web node 2
+
+  - name: staging-01
+    description: Staging node

@@ -26,8 +26,10 @@ pub enum NetstateError {
     /// An internal bug or unexpected condition.
     Internal(String),
 
-    /// One or more resource validation errors occurred.
-    ValidationFailed { count: usize },
+    /// The live org cannot be reconciled to the declared state (e.g. a
+    /// declared peer does not exist in NetBird). Fixing the declaration or
+    /// the live org solves it; this is not a bug.
+    Unreconcilable(String),
 }
 
 impl fmt::Display for NetstateError {
@@ -47,10 +49,10 @@ impl fmt::Display for NetstateError {
                  this is a bug in netstate. Please report it at \
                  https://github.com/anomalyco/netstate/issues"
             ),
-            Self::ValidationFailed { count } => write!(
+            Self::Unreconcilable(reason) => write!(
                 f,
-                "validation failed with {count} error(s)\n  \
-                 fix the errors above and re-run 'netstate validate'."
+                "cannot reconcile: {reason}\n  \
+                 align the declaration or fix the live org and re-run."
             ),
         }
     }
@@ -64,7 +66,7 @@ impl std::error::Error for NetstateError {
             Self::Api(e) => Some(e),
             Self::Io(e) => Some(e),
             Self::Internal(_) => None,
-            Self::ValidationFailed { .. } => None,
+            Self::Unreconcilable(_) => None,
         }
     }
 }
@@ -118,14 +120,6 @@ mod tests {
         let msg = err.to_string();
         assert!(msg.contains("invalid"));
         assert!(msg.contains("help:"));
-    }
-
-    #[test]
-    fn validation_failed_display() {
-        let err = NetstateError::ValidationFailed { count: 3 };
-        let msg = err.to_string();
-        assert!(msg.contains("3 error(s)"));
-        assert!(msg.contains("fix the errors above"));
     }
 
     #[test]
@@ -187,8 +181,11 @@ mod tests {
     }
 
     #[test]
-    fn source_returns_none_for_validation_failed() {
-        let err = NetstateError::ValidationFailed { count: 1 };
-        assert!(err.source().is_none());
+    fn unreconcilable_display_is_not_a_bug() {
+        let err = NetstateError::Unreconcilable("peer 'x' is not in NetBird".into());
+        let msg = err.to_string();
+        assert!(msg.contains("cannot reconcile"));
+        assert!(!msg.contains("internal error"));
+        assert!(!msg.contains("bug"));
     }
 }

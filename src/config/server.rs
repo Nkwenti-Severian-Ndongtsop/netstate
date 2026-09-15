@@ -2,6 +2,7 @@ use std::path::Path;
 
 use crate::config::errors::ConfigError;
 use crate::resources::group::Group;
+use crate::resources::peer::Peer;
 
 /// Server configuration: the declared state of NetBird resources.
 ///
@@ -11,7 +12,9 @@ use crate::resources::group::Group;
 pub struct ServerConfig {
     #[serde(default)]
     pub groups: Vec<Group>,
-    // TODO: peers, policies (v0.3, v0.4)
+    #[serde(default)]
+    pub peers: Vec<Peer>,
+    // TODO: policies (v0.4)
 }
 
 /// Load server configuration from a path (file or directory).
@@ -33,6 +36,7 @@ pub fn load(path: &Path) -> Result<ServerConfig, ConfigError> {
 
 fn load_dir(dir: &Path) -> Result<ServerConfig, ConfigError> {
     let mut groups = Vec::new();
+    let mut peers = Vec::new();
 
     let entries = std::fs::read_dir(dir).map_err(|e| ConfigError::FileUnreadable {
         path: dir.display().to_string(),
@@ -54,10 +58,11 @@ fn load_dir(dir: &Path) -> Result<ServerConfig, ConfigError> {
         if is_yaml {
             let cfg = load_file(&path)?;
             groups.extend(cfg.groups);
+            peers.extend(cfg.peers);
         }
     }
 
-    Ok(ServerConfig { groups })
+    Ok(ServerConfig { groups, peers })
 }
 
 fn load_file(path: &Path) -> Result<ServerConfig, ConfigError> {
@@ -72,9 +77,12 @@ fn load_file(path: &Path) -> Result<ServerConfig, ConfigError> {
             details: e.to_string(),
         })?;
 
-    // Stamp the path on any groups that came from this file, for error reporting.
+    // Stamp the path on any resources that came from this file, for error reporting.
     for group in &mut cfg.groups {
         group.source_file = Some(path.display().to_string());
+    }
+    for peer in &mut cfg.peers {
+        peer.source_file = Some(path.display().to_string());
     }
 
     Ok(cfg)
@@ -102,6 +110,34 @@ mod tests {
         assert_eq!(cfg.groups[0].name, "prod");
         assert_eq!(cfg.groups[0].peers, vec!["web-01"]);
         assert!(cfg.groups[0].source_file.is_some());
+    }
+
+    #[test]
+    fn load_single_file_with_peers() {
+        let dir = TempDir::new().unwrap();
+        let yaml = "groups:\n  - name: prod\n    peers:\n      - web-01\npeers:\n  - name: web-01\n    description: Web tier\n";
+        write_yaml(dir.path(), "config.yaml", yaml);
+
+        let cfg = load(&dir.path().join("config.yaml")).unwrap();
+        assert_eq!(cfg.groups.len(), 1);
+        assert_eq!(cfg.groups[0].peers, vec!["web-01"]);
+        assert_eq!(cfg.peers.len(), 1);
+        assert_eq!(cfg.peers[0].name, "web-01");
+        assert_eq!(cfg.peers[0].description, "Web tier");
+        assert!(cfg.peers[0].source_file.is_some());
+    }
+
+    #[test]
+    fn load_directory_merges_peers() {
+        let dir = TempDir::new().unwrap();
+        write_yaml(dir.path(), "a.yaml", "peers:\n  - name: web-01\n");
+        write_yaml(dir.path(), "b.yaml", "peers:\n  - name: db-01\n");
+
+        let cfg = load(dir.path()).unwrap();
+        assert_eq!(cfg.peers.len(), 2);
+        let names: Vec<&str> = cfg.peers.iter().map(|p| p.name.as_str()).collect();
+        assert!(names.contains(&"web-01"));
+        assert!(names.contains(&"db-01"));
     }
 
     #[test]
