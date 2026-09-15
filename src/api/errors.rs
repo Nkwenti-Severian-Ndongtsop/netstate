@@ -2,11 +2,13 @@ use std::fmt;
 
 /// NetBird API client errors.
 ///
-/// These cover network failures, authentication issues, and
-/// unexpected API responses — not resource validation or config problems.
-#[allow(dead_code)]
+/// These cover network failures, authentication issues, rate limiting,
+/// and unexpected API responses — not resource validation or config problems.
 #[derive(Debug)]
 pub enum ApiError {
+    /// No API token is configured anywhere (env var or config file).
+    MissingToken { env: &'static str },
+
     /// The API endpoint could not be reached (DNS, TLS, connection refused).
     ConnectionFailed { url: String, source: reqwest::Error },
 
@@ -18,7 +20,7 @@ pub enum ApiError {
         body: String,
     },
 
-    /// Authentication failed (invalid or missing API token).
+    /// Authentication failed (invalid or expired API token).
     AuthFailed {
         url: String,
         status: u16,
@@ -31,6 +33,13 @@ pub enum ApiError {
         resource_id: String,
     },
 
+    /// The API is rate-limiting us (429). Retries were exhausted.
+    RateLimited {
+        url: String,
+        retry_after_secs: Option<u64>,
+        attempts: u32,
+    },
+
     /// The API response could not be parsed.
     ResponseParseError { url: String, details: String },
 
@@ -41,6 +50,12 @@ pub enum ApiError {
 impl fmt::Display for ApiError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            Self::MissingToken { env } => write!(
+                f,
+                "no NetBird API token configured\n  \
+                 help: set the {env} environment variable, or add an \
+                 \"apiToken\" field to the netbird section of the tool config."
+            ),
             Self::ConnectionFailed { url, source } => write!(
                 f,
                 "failed to connect to NetBird API at {url}\n  \
@@ -81,6 +96,17 @@ impl fmt::Display for ApiError {
                 "{resource_kind} '{resource_id}' not found on NetBird API\n  \
                  help: ensure the resource exists in your NetBird organization. \
                  If it was recently created, it may take a moment to appear."
+            ),
+            Self::RateLimited {
+                url,
+                retry_after_secs,
+                attempts,
+            } => write!(
+                f,
+                "NetBird API rate limit exceeded after {attempts} attempts\n  \
+                 url: {url}\n  \
+                 retry-after: {retry_after_secs:?}\n  \
+                 help: wait before retrying, or slow down the reconcile cadence."
             ),
             Self::ResponseParseError { url, details } => write!(
                 f,

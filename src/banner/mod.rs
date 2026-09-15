@@ -91,9 +91,7 @@ pub fn print(config: &ToolConfig) {
         "        {} {} {}",
         "◆".truecolor(ORANGE.0, ORANGE.1, ORANGE.2),
         "created by".truecolor(GRAY.0, GRAY.1, GRAY.2),
-        creator
-            .truecolor(ORANGE.0, ORANGE.1, ORANGE.2)
-            .bold()
+        creator.truecolor(ORANGE.0, ORANGE.1, ORANGE.2).bold()
     );
 
     println!();

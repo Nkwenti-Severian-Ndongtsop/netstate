@@ -29,6 +29,13 @@ pub struct Cli {
     )]
     pub config: PathBuf,
 
+    /// Path to the state ledger file.
+    ///
+    /// Overrides the `stateFile` tool-config setting. Defaults to
+    /// `state.json` in the current directory.
+    #[arg(global = true, long = "state-file", value_name = "FILE")]
+    pub state_file: Option<PathBuf>,
+
     #[command(subcommand)]
     pub command: Command,
 }
@@ -44,16 +51,38 @@ pub enum Command {
 
     /// Fetch live state and show what would change.
     ///
-    /// Compares declared config against the live NetBird organization
-    /// and prints a diff report. Includes any newly-detected manual
-    /// changes. Nothing is applied.
+    /// Compares declared config against the live NetBird organization,
+    /// stages any newly-detected manual changes as `pending` in the state
+    /// ledger, and prints a diff report. Nothing is applied to NetBird.
     Plan,
 
     /// Apply declared state to NetBird.
     ///
-    /// Runs the plan, then applies in-sync and declared changes in
-    /// dependency order (Group → Peer → Policy). Resources with
-    /// `decision: pending` are skipped in `review` mode or reverted
-    /// in `reject` mode.
+    /// Runs the analysis, then applies declared changes in scope. Manual
+    /// changes are honored according to `manualChanges.mode` and the
+    /// recorded `keep`/`discard` decisions in the ledger.
     Apply,
+
+    /// Review pending manual changes in the state ledger.
+    ///
+    /// With no options, lists every resource awaiting a decision. Use
+    /// `--keep`/`--discard` (or `--keep-all`/`--discard-all`) to resolve
+    /// them; the decision is recorded in the ledger for future `apply` runs.
+    Review {
+        /// Keep these pending manual changes (adopt them).
+        #[arg(long, value_name = "NAME")]
+        keep: Vec<String>,
+
+        /// Discard these pending manual changes (revert to declared state).
+        #[arg(long, value_name = "NAME")]
+        discard: Vec<String>,
+
+        /// Keep every pending manual change.
+        #[arg(long)]
+        keep_all: bool,
+
+        /// Discard every pending manual change.
+        #[arg(long)]
+        discard_all: bool,
+    },
 }
