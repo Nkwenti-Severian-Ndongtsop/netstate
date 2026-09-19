@@ -302,7 +302,7 @@ fn cmd_history(state_path: &Path, manual_kept: bool) -> Result<(), NetstateError
     Ok(())
 }
 
-fn format_entry(key: &str, entry: &Entry) -> String {
+pub fn format_entry(key: &str, entry: &Entry) -> String {
     let mut out = String::new();
     out.push_str(key);
     out.push('\n');
@@ -349,7 +349,7 @@ fn epoch_from(at: &str) -> i64 {
 
 /// Format an epoch-seconds string as RFC 3339 UTC (`YYYY-MM-DDTHH:MM:SSZ`).
 /// Values too far outside the representable range fall back to the raw input.
-fn format_epoch(secs: i64) -> String {
+pub fn format_epoch(secs: i64) -> String {
     match chrono::DateTime::from_timestamp(secs, 0) {
         Some(dt) => dt.to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
         None => secs.to_string(),
@@ -442,37 +442,4 @@ fn report_json(report: &ApplyReport) -> String {
         }
     }))
     .expect("report JSON serialization cannot fail")
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::engine::state::{HistoryEvent, Origin};
-
-    #[test]
-    fn format_epoch_renders_rfc3339() {
-        assert_eq!(format_epoch(0), "1970-01-01T00:00:00Z");
-        assert_eq!(format_epoch(1_737_000_000), "2025-01-16T04:00:00Z");
-    }
-
-    #[test]
-    fn history_lines_are_stable() {
-        let entry = Entry {
-            declared_hash: Some("a".repeat(64)),
-            applied_hash: None,
-            origin: Origin::Manual,
-            decision: Decision::Keep,
-            history: vec![HistoryEvent {
-                at: "1737000000".into(),
-                event: "keep".into(),
-                detail: "adopted manual change to group adguard".into(),
-            }],
-        };
-        let lines = format_entry("group/adguard", &entry);
-        assert_eq!(
-            lines,
-            "group/adguard\n  decision: keep\n  origin:   manual\n  declared: \
-             aaaaaaaaaaaa\n  2025-01-16T04:00:00Z keep adopted manual change to group adguard\n"
-        );
-    }
 }

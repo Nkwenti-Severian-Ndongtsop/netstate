@@ -1,4 +1,4 @@
 pub mod args;
-mod commands;
+pub mod commands;
 
 pub use commands::run;

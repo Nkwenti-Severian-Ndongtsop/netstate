@@ -171,7 +171,7 @@ pub async fn scan(
 /// Align ledger entries with the current classification without touching the
 /// live org. Records declared/applied hashes and stages pending decisions for
 /// unresolved manual changes.
-fn stage_ledger(server: &ServerConfig, statuses: &[ResourceStatus], ledger: &mut Ledger) {
+pub fn stage_ledger(server: &ServerConfig, statuses: &[ResourceStatus], ledger: &mut Ledger) {
     // Bookkeeping for declared resources: keep declared_hash fresh and record
     // applied state for resources confirmed in sync.
     for group in &server.groups {
@@ -238,7 +238,7 @@ fn is_in_sync(statuses: &[ResourceStatus], kind: &str, name: &str) -> bool {
 }
 
 /// Whether the given resource kind is within the tool's management scope.
-fn scope_enabled(tool: &ToolConfig, kind: &str) -> bool {
+pub fn scope_enabled(tool: &ToolConfig, kind: &str) -> bool {
     !tool.resources.is_empty() && tool.resources.iter().any(|r| r == kind)
 }
 
@@ -271,103 +271,5 @@ pub fn display_members(members: &[String]) -> String {
         "<none>".to_string()
     } else {
         members.join(", ")
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::config::tool::{ManualChangesConfig, NetbirdConfig};
-    use crate::resources::group::Group;
-
-    fn tool_config(mode: &str) -> ToolConfig {
-        ToolConfig {
-            manual_changes: ManualChangesConfig {
-                mode: mode.to_string(),
-            },
-            resources: vec![KIND_GROUP.to_string()],
-            state_file: None,
-            netbird: NetbirdConfig::default(),
-        }
-    }
-
-    fn group(name: &str) -> Group {
-        Group {
-            name: name.to_string(),
-            description: String::new(),
-            peers: vec![],
-            source_file: None,
-        }
-    }
-
-    #[test]
-    fn scope_enabled_respects_empty_and_kind() {
-        let empty = ToolConfig {
-            resources: vec![],
-            ..ToolConfig::default()
-        };
-        assert!(!scope_enabled(&empty, KIND_GROUP));
-        assert!(!scope_enabled(&empty, KIND_POLICY));
-        assert!(scope_enabled(&tool_config("review"), KIND_GROUP));
-    }
-
-    #[test]
-    fn stage_ledger_marks_in_sync_and_pending() {
-        let server = ServerConfig {
-            groups: vec![group("prod")],
-            peers: vec![],
-            policies: vec![],
-        };
-        let mut ledger = Ledger::default();
-
-        // prod is in sync (no manual drift), rogue exists only live.
-        let statuses = vec![
-            ResourceStatus::InSync {
-                kind: KIND_GROUP,
-                name: "prod".into(),
-            },
-            ResourceStatus::ManualNew {
-                kind: KIND_GROUP,
-                name: "rogue".into(),
-            },
-        ];
-        stage_ledger(&server, &statuses, &mut ledger);
-
-        let prod = ledger.entry(&Ledger::key("group", "prod")).unwrap();
-        assert_eq!(prod.decision, Decision::Applied);
-        assert_eq!(prod.origin, Origin::Declared);
-        assert!(prod.applied_hash.is_some());
-
-        let rogue = ledger.entry(&Ledger::key("group", "rogue")).unwrap();
-        assert_eq!(rogue.decision, Decision::Pending);
-        assert_eq!(rogue.origin, Origin::Manual);
-        assert_eq!(rogue.history.len(), 1);
-    }
-
-    #[test]
-    fn stage_ledger_does_not_restage_resolved_manual() {
-        let server = ServerConfig {
-            groups: vec![],
-            peers: vec![],
-            policies: vec![],
-        };
-        let mut ledger = Ledger::default();
-        ledger.resources.insert(
-            Ledger::key("group", "rogue"),
-            crate::engine::state::Entry {
-                decision: Decision::Keep,
-                ..crate::engine::state::Entry::new()
-            },
-        );
-
-        let statuses = vec![ResourceStatus::ManualNew {
-            kind: KIND_GROUP,
-            name: "rogue".into(),
-        }];
-        stage_ledger(&server, &statuses, &mut ledger);
-
-        let entry = ledger.entry(&Ledger::key("group", "rogue")).unwrap();
-        assert_eq!(entry.decision, Decision::Keep, "keep must not be restaged");
-        assert!(entry.history.is_empty());
     }
 }

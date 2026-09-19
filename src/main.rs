@@ -1,11 +1,5 @@
-mod api;
-mod banner;
-mod cli;
-mod config;
-mod engine;
-mod errors;
-mod logging;
-mod resources;
+use netstate::cli;
+use netstate::logging;
 
 #[tokio::main]
 async fn main() {
