@@ -103,10 +103,17 @@ pub enum Command {
     ///
     /// Lists every ledger entry with its recorded events. Use
     /// `--manual-kept` to bulk-list only resources that were created outside
-    /// git and have been adopted with a `keep` decision.
+    /// the config file and have been adopted with a `keep` decision.
     History {
         /// Only list resources with `origin: manual` that are `keep`-resolved.
         #[arg(long)]
         manual_kept: bool,
     },
+
+    /// Verify connectivity and credentials against the NetBird API.
+    ///
+    /// Sends a lightweight authenticated request and reports whether the
+    /// configured endpoint is reachable and the token is accepted. Makes no
+    /// changes to your organization.
+    Ping,
 }

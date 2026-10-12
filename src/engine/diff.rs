@@ -18,7 +18,7 @@ pub enum ResourceStatus {
     InSync { kind: &'static str, name: String },
     /// Declared but not live, and never applied by netstate — normal create.
     DeclaredNew { kind: &'static str, name: String },
-    /// Live but not declared — created outside of git.
+    /// Live but not declared — created outside the config file.
     ManualNew { kind: &'static str, name: String },
     /// Declared and live, but the live spec differs from the declared one.
     ManualModified {
@@ -30,7 +30,7 @@ pub enum ResourceStatus {
         live: Vec<String>,
     },
     /// Declared, previously applied by netstate, but now missing live — it
-    /// was deleted outside of git.
+    /// was deleted outside the config file.
     ManualDeleted { kind: &'static str, name: String },
 }
 
@@ -55,7 +55,7 @@ impl ResourceStatus {
         }
     }
 
-    /// Whether this status represents a change made outside of git.
+    /// Whether this status represents a change made outside the config file.
     pub fn is_manual(&self) -> bool {
         matches!(
             self,
@@ -93,11 +93,16 @@ pub fn classify_groups(
                     .entry(&Ledger::key(kind, &group.name))
                     .is_some_and(|e| e.has_applied());
                 if previously_applied {
+                    tracing::debug!(
+                        group = %group.name,
+                        "classified manual_deleted (declared + previously applied, missing live)"
+                    );
                     result.push(ResourceStatus::ManualDeleted {
                         kind,
                         name: group.name.clone(),
                     });
                 } else {
+                    tracing::debug!(group = %group.name, "classified declared_new");
                     result.push(ResourceStatus::DeclaredNew {
                         kind,
                         name: group.name.clone(),
@@ -111,11 +116,18 @@ pub fn classify_groups(
                     .cloned()
                     .unwrap_or_default();
                 if declared_members == live_members {
+                    tracing::debug!(group = %group.name, "classified in_sync");
                     result.push(ResourceStatus::InSync {
                         kind,
                         name: group.name.clone(),
                     });
                 } else {
+                    tracing::debug!(
+                        group = %group.name,
+                        declared = %declared_members.join(", "),
+                        live = %live_members.join(", "),
+                        "classified manual_modified (declared membership differs from live)"
+                    );
                     result.push(ResourceStatus::ManualModified {
                         kind,
                         name: group.name.clone(),
@@ -128,6 +140,7 @@ pub fn classify_groups(
     }
 
     for name in live_by_name.into_keys().map(ToString::to_string) {
+        tracing::debug!(group = %name, "classified manual_new (live but not declared)");
         result.push(ResourceStatus::ManualNew {
             kind: crate::resources::KIND_GROUP,
             name,
@@ -160,11 +173,16 @@ pub fn classify_policies(
                     .entry(&Ledger::key(kind, &policy.name))
                     .is_some_and(|e| e.has_applied());
                 if previously_applied {
+                    tracing::debug!(
+                        policy = %policy.name,
+                        "classified manual_deleted (declared + previously applied, missing live)"
+                    );
                     result.push(ResourceStatus::ManualDeleted {
                         kind,
                         name: policy.name.clone(),
                     });
                 } else {
+                    tracing::debug!(policy = %policy.name, "classified declared_new");
                     result.push(ResourceStatus::DeclaredNew {
                         kind,
                         name: policy.name.clone(),
@@ -174,11 +192,16 @@ pub fn classify_policies(
             Some(live_policy) => {
                 let live_spec = live_policy_spec(live_policy);
                 if policy_specs_equal(&declared_spec, &live_spec) {
+                    tracing::debug!(policy = %policy.name, "classified in_sync");
                     result.push(ResourceStatus::InSync {
                         kind,
                         name: policy.name.clone(),
                     });
                 } else {
+                    tracing::debug!(
+                        policy = %policy.name,
+                        "classified manual_modified (declared spec differs from live)"
+                    );
                     result.push(ResourceStatus::ManualModified {
                         kind,
                         name: policy.name.clone(),
@@ -191,6 +214,7 @@ pub fn classify_policies(
     }
 
     for name in live_by_name.into_keys() {
+        tracing::debug!(policy = %name, "classified manual_new (live but not declared)");
         result.push(ResourceStatus::ManualNew {
             kind: crate::resources::KIND_POLICY,
             name: name.to_string(),

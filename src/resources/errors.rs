@@ -51,8 +51,8 @@ impl fmt::Display for ResourceError {
                 f,
                 "invalid {resource} name: '{name}'\n  \
                  reason: {reason}\n  \
-                 help: resource names must be non-empty, contain only alphanumeric \
-                 characters, hyphens, and underscores."
+                 help: NetBird requires resource names to be non-empty; any other \
+                 characters are allowed."
             ),
             Self::UnresolvedReference {
                 resource,

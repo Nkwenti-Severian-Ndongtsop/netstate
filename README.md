@@ -51,6 +51,18 @@ A full walkthrough lives in [docs/getting-started.md](docs/getting-started.md).
 - **CI-friendly** — `plan --json` / `apply --json` emit pure JSON on stdout,
   and `apply --fail-on-pending` exits `2` while any manual change is pending.
 
+## Local CI check
+
+Before pushing, run the same checks GitHub Actions runs — locally:
+
+```sh
+./scripts/ci-check.sh
+```
+
+It mirrors the CI pipeline exactly (fmt, clippy with `-D warnings`, unit
+tests, e2e tests, and `cargo audit`). If it prints **ALL CHECKS PASSED**, CI
+will be green. Use `--skip-audit` to skip the slow security-audit step.
+
 ## Security
 
 The NetBird API token is read from the `NETBIRD_API_TOKEN` environment

@@ -183,6 +183,158 @@ async fn create_keeps_parse_error_when_lookup_finds_nothing() {
 }
 
 #[tokio::test]
+async fn validation_error_maps_to_validation_with_message() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/api/groups"))
+        .respond_with(
+            ResponseTemplate::new(422)
+                .set_body_json(json!({ "message": "group name shouldn't be empty", "code": 422 })),
+        )
+        .mount(&server)
+        .await;
+
+    let err = common::client_for(&server.uri())
+        .await
+        .create_group(&GroupRequest {
+            name: "".into(),
+            peers: vec![],
+        })
+        .await
+        .unwrap_err();
+
+    match err {
+        ApiError::Validation {
+            status, message, ..
+        } => {
+            assert_eq!(status, 422);
+            assert_eq!(message, "group name shouldn't be empty");
+        }
+        other => panic!("expected Validation, got {other:?}"),
+    }
+}
+
+#[tokio::test]
+async fn conflict_maps_to_conflict_with_message() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/api/groups"))
+        .respond_with(ResponseTemplate::new(409).set_body_json(json!({
+            "message": "group with name prod-servers already exists",
+            "code": 409
+        })))
+        .mount(&server)
+        .await;
+
+    let err = common::client_for(&server.uri())
+        .await
+        .create_group(&GroupRequest {
+            name: "prod-servers".into(),
+            peers: vec![],
+        })
+        .await
+        .unwrap_err();
+
+    match err {
+        ApiError::Conflict {
+            status, message, ..
+        } => {
+            assert_eq!(status, 409);
+            assert_eq!(message, "group with name prod-servers already exists");
+        }
+        other => panic!("expected Conflict, got {other:?}"),
+    }
+}
+
+#[tokio::test]
+async fn auth_error_extracts_json_message() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/api/groups"))
+        .respond_with(
+            ResponseTemplate::new(401)
+                .set_body_json(json!({ "message": "token invalid", "code": 401 })),
+        )
+        .mount(&server)
+        .await;
+
+    let err = common::client_for(&server.uri())
+        .await
+        .list_groups()
+        .await
+        .unwrap_err();
+
+    match err {
+        ApiError::AuthFailed {
+            status, message, ..
+        } => {
+            assert_eq!(status, 401);
+            assert_eq!(message, "token invalid");
+        }
+        other => panic!("expected AuthFailed, got {other:?}"),
+    }
+}
+
+#[tokio::test]
+async fn delete_missing_group_400_not_found_is_idempotent() {
+    let server = MockServer::start().await;
+    Mock::given(method("DELETE"))
+        .and(path("/api/groups/ghost"))
+        .respond_with(
+            ResponseTemplate::new(400)
+                .set_body_json(json!({ "message": "group: ghost not found", "code": 400 })),
+        )
+        .mount(&server)
+        .await;
+
+    // Deleting an already-absent group must be treated as success.
+    common::client_for(&server.uri())
+        .await
+        .delete_group("ghost")
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn delete_missing_group_404_is_idempotent() {
+    let server = MockServer::start().await;
+    Mock::given(method("DELETE"))
+        .and(path("/api/groups/ghost"))
+        .respond_with(
+            ResponseTemplate::new(404)
+                .set_body_json(json!({ "message": "group: ghost not found", "code": 404 })),
+        )
+        .mount(&server)
+        .await;
+
+    common::client_for(&server.uri())
+        .await
+        .delete_group("ghost")
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn delete_missing_group_400_other_error_is_not_idempotent() {
+    let server = MockServer::start().await;
+    Mock::given(method("DELETE"))
+        .and(path("/api/groups/ghost"))
+        .respond_with(
+            ResponseTemplate::new(400)
+                .set_body_json(json!({ "message": "group is in use by a policy", "code": 400 })),
+        )
+        .mount(&server)
+        .await;
+
+    let err = common::client_for(&server.uri())
+        .await
+        .delete_group("ghost")
+        .await
+        .unwrap_err();
+    assert!(matches!(err, ApiError::HttpError { status: 400, .. }));
+}
+
+#[tokio::test]
 async fn retries_transient_failures() {
     let server = MockServer::start().await;
     Mock::given(method("GET"))

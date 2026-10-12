@@ -464,6 +464,7 @@ fn plan_group(
     decision: Decision,
 ) -> Result<(Change, Option<WriteOp>), NetstateError> {
     let kind = KIND_GROUP;
+    tracing::debug!(kind, name = %status.name(), ?decision, "planning group apply");
     match status {
         ResourceStatus::InSync { name, .. } => Ok((
             Change::Unchanged {
@@ -715,6 +716,7 @@ fn plan_policy(
     group_id_by_name: &HashMap<String, String>,
 ) -> Result<(Change, Option<WriteOp>), NetstateError> {
     let kind = KIND_POLICY;
+    tracing::debug!(kind, name = %status.name(), ?decision, "planning policy apply");
     match status {
         ResourceStatus::InSync { name, .. } => Ok((
             Change::Unchanged {

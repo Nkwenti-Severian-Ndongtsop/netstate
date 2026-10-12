@@ -64,14 +64,27 @@ impl NetBirdClient {
     }
 
     /// DELETE `path`, returning `Ok(())` on any success status.
+    ///
+    /// Deleting an already-absent resource is treated as success (idempotent):
+    /// the NetBird API reports a delete of a nonexistent resource as a 400
+    /// with a "not found" message (and sometimes 404), which for a delete is
+    /// the same end state as a successful one.
     pub(crate) async fn delete(
         &self,
         path: &str,
         kind: &str,
         id: Option<&str>,
     ) -> Result<(), ApiError> {
-        self.send(Method::DELETE, path, kind, id, None).await?;
-        Ok(())
+        match self.send(Method::DELETE, path, kind, id, None).await {
+            Ok(_) => Ok(()),
+            Err(ApiError::NotFound { .. }) => Ok(()),
+            Err(ApiError::HttpError {
+                status: 400,
+                message,
+                ..
+            }) if message.to_lowercase().contains("not found") => Ok(()),
+            Err(e) => Err(e),
+        }
     }
 
     /// Perform a single logical request, retrying transient failures.
@@ -104,6 +117,12 @@ impl NetBirdClient {
             };
 
             let status = resp.status();
+            tracing::debug!(
+                method = %method,
+                url = %url,
+                status = status.as_u16(),
+                "API response"
+            );
             if status.is_success() {
                 return Ok(resp);
             }
@@ -126,6 +145,11 @@ impl NetBirdClient {
         url: &str,
         body: &Option<serde_json::Value>,
     ) -> Result<reqwest::Response, ApiError> {
+        tracing::debug!(method = %method, url = %url, "API request");
+        if let Some(value) = body {
+            tracing::trace!(body = %value, "API request body");
+        }
+
         let mut req = self
             .http
             .request(method, url)
@@ -179,6 +203,11 @@ async fn decode_body<T: DeserializeOwned>(
         url: url.to_string(),
         source: e,
     })?;
+    tracing::trace!(
+        url = %url,
+        body = %String::from_utf8_lossy(&bytes[..bytes.len().min(500)]),
+        "API response body"
+    );
     match serde_json::from_slice::<T>(&bytes) {
         Ok(value) => Ok(value),
         Err(e) => {
@@ -191,6 +220,27 @@ async fn decode_body<T: DeserializeOwned>(
     }
 }
 
+/// The JSON error body the NetBird API returns for non-success responses,
+/// e.g. `{"message": "group name shouldn't be empty", "code": 422}`. Only the
+/// `message` is used; the `code` field (which mirrors the HTTP status) is
+/// ignored.
+#[derive(serde::Deserialize)]
+struct ApiErrorBody {
+    #[serde(default)]
+    message: Option<String>,
+}
+
+/// Read the response body and extract the API's human-readable `message`,
+/// falling back to the raw body text when it is not JSON or has no message.
+async fn error_message(resp: reqwest::Response) -> String {
+    let text = resp.text().await.unwrap_or_default();
+    serde_json::from_str::<ApiErrorBody>(&text)
+        .ok()
+        .and_then(|b| b.message)
+        .filter(|m| !m.is_empty())
+        .unwrap_or(text)
+}
+
 /// Convert a non-success, non-retryable status into a typed `ApiError`.
 async fn normalize_error(
     method: &Method,
@@ -201,35 +251,45 @@ async fn normalize_error(
     retry_after: Option<u64>,
     resp: reqwest::Response,
 ) -> ApiError {
+    let message = error_message(resp).await;
+    tracing::warn!(
+        method = %method,
+        url = %url,
+        status = status.as_u16(),
+        message = %message,
+        "API error"
+    );
     match status {
-        StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN => {
-            let detail = resp.text().await.unwrap_or_default();
-            ApiError::AuthFailed {
-                url: url.to_string(),
-                status: status.as_u16(),
-                detail,
-            }
-        }
+        StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN => ApiError::AuthFailed {
+            url: url.to_string(),
+            status: status.as_u16(),
+            message,
+        },
         StatusCode::NOT_FOUND => ApiError::NotFound {
             resource_kind: kind.to_string(),
             resource_id: id.unwrap_or_default().to_string(),
+            message,
         },
-        StatusCode::TOO_MANY_REQUESTS => {
-            let _body = resp.text().await;
-            ApiError::RateLimited {
-                url: url.to_string(),
-                retry_after_secs: retry_after,
-                attempts: MAX_ATTEMPTS,
-            }
-        }
-        _ => {
-            let body = resp.text().await.unwrap_or_default();
-            ApiError::HttpError {
-                method: method.to_string(),
-                url: url.to_string(),
-                status: status.as_u16(),
-                body,
-            }
-        }
+        StatusCode::CONFLICT => ApiError::Conflict {
+            url: url.to_string(),
+            status: status.as_u16(),
+            message,
+        },
+        StatusCode::UNPROCESSABLE_ENTITY => ApiError::Validation {
+            url: url.to_string(),
+            status: status.as_u16(),
+            message,
+        },
+        StatusCode::TOO_MANY_REQUESTS => ApiError::RateLimited {
+            url: url.to_string(),
+            retry_after_secs: retry_after,
+            attempts: MAX_ATTEMPTS,
+        },
+        _ => ApiError::HttpError {
+            method: method.to_string(),
+            url: url.to_string(),
+            status: status.as_u16(),
+            message,
+        },
     }
 }

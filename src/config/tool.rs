@@ -30,7 +30,8 @@ pub struct ToolConfig {
 }
 
 impl ToolConfig {
-    /// How `review`/`apply`/`plan` should treat changes made outside of git.
+    /// How `review`/`apply`/`plan` should treat changes made outside the
+    /// declared config file.
     pub fn manual_change_mode(&self) -> ManualChangeMode {
         if self.manual_changes.mode == "reject" {
             ManualChangeMode::Reject
@@ -47,7 +48,8 @@ impl ToolConfig {
     }
 }
 
-/// The two ways `apply` can treat manual changes detected outside of git.
+/// The two ways `apply` can treat manual changes detected outside the
+/// declared config file.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ManualChangeMode {
     /// Stage a `pending` decision for explicit human review.
@@ -58,7 +60,7 @@ pub enum ManualChangeMode {
 
 #[derive(Debug, Deserialize, Clone)]
 pub struct ManualChangesConfig {
-    /// How to handle changes detected outside of git.
+    /// How to handle changes detected outside the declared config file.
     /// `"review"` — stage for human decision (default).
     /// `"reject"` — auto-revert to declared state.
     #[serde(default = "default_mode")]

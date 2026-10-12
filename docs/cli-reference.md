@@ -46,7 +46,7 @@ Human output:
 plan:
   = group admins              in sync
   + group new-app             will be created
-  ! group admins              PENDING — created outside git
+  ! group admins              PENDING — created outside the config file
   ~ policy allow-ssh          discard — restored on apply (...)
 ```
 
@@ -138,6 +138,24 @@ pending manual changes:
 
 Resolution output: `N resolved, M still pending`.
 
+### `ping`
+
+Verify connectivity and credentials against the NetBird API. Sends a
+lightweight authenticated request and reports whether the configured endpoint
+is reachable and the token is accepted. Makes no changes to your organization.
+
+```
+netstate ping
+```
+
+```
+connected to NetBird API at https://api.netbird.io
+```
+
+On failure it exits `1` with an actionable error (e.g. `authentication failed
+... token invalid`). Use this first when something isn't working — it isolates
+network/credential problems from config problems.
+
 ### `history`
 
 Inspect the state ledger, one block per resource with decisions, origins, and
@@ -162,7 +180,7 @@ policy/allow-everything
   decision: pending
   origin:   manual
   declared: -
-  2026-09-16T01:02:00Z manual_detected policy 'allow-everything' created outside git
+  2026-09-16T01:02:00Z manual_detected policy 'allow-everything' created outside the config file
 ```
 
 Event names: `apply`, `manual_detected`, `keep`, `discard`. Timestamps are
@@ -177,6 +195,27 @@ RFC 3339 UTC.
 | `2`  | `apply --fail-on-pending` found ≥ 1 pending manual change. |
 
 All other commands return `0` or `1`.
+
+## Debugging with `RUST_LOG`
+
+Structured logs are controlled by the `RUST_LOG` environment variable. Set it
+to the level that matches the problem you're chasing:
+
+| Level   | What you see |
+| ------- | ------------ |
+| `error` | Only errors (quietest) |
+| `warn`  | Warnings + errors (default) |
+| `info`  | What the tool is doing (config loaded, resources created, ...) |
+| `debug` | API requests/responses, why each resource was classified, apply decisions |
+| `trace` | Raw API request/response bodies (noisiest) |
+
+```sh
+RUST_LOG=debug netstate plan      # why is my group showing as drift?
+RUST_LOG=trace netstate apply     # see the exact API payloads
+```
+
+`netstate ping` is the fastest way to rule out network/credential issues before
+digging into logs.
 
 ## Examples
 

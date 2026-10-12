@@ -29,7 +29,7 @@ control, since policies reference groups.
 
 | Field         | Type         | Required | Default | Notes |
 | ------------- | ------------ | :------: | :-----: | ----- |
-| `name`        | string       | yes      | —       | Unique per config; ASCII alphanumeric, `-`, `_` only |
+| `name`        | string       | yes      | —       | Unique per config; any non-empty string (NetBird accepts spaces, symbols, unicode) |
 | `description` | string       | no       | `""`    | Recommended but not required |
 | `peers`       | string list  | no       | `[]`    | Declared peer *names*; must exist in the `peers:` section and be unique within the group |
 
@@ -50,7 +50,7 @@ drift detection (it is normalized before hashing).
 
 | Field         | Type   | Required | Default | Notes |
 | ------------- | ------ | :------: | :-----: | ----- |
-| `name`        | string | yes      | —       | Unique per config; same charset as group names |
+| `name`        | string | yes      | —       | Unique per config; any non-empty string (same rule as group names) |
 | `description` | string | no       | `""`    | Local-only metadata; not written back to NetBird |
 
 ```yaml
@@ -79,7 +79,7 @@ Policies contain a list of rules, but the list must have exactly one element
 
 | Field         | Type    | Required | Default  | Notes |
 | ------------- | ------- | :------: | :------: | ----- |
-| `name`        | string  | yes      | —        | Unique per config; same charset as group names |
+| `name`        | string  | yes      | —        | Unique per config; any non-empty string (same rule as group names) |
 | `description` | string  | no       | `""`     | |
 | `enabled`     | boolean | no       | `true`   | Overall policy on/off |
 | `rules`       | list    | yes      | —        | Exactly one rule (see above) |
@@ -152,7 +152,7 @@ does not exist, defaults are used — the tool still runs.
 
 ### `manualChanges.mode`
 
-How `apply` treats changes detected outside of git.
+How `apply` treats changes detected outside the config file.
 
 | Mode     | Behavior |
 | -------- | -------- |

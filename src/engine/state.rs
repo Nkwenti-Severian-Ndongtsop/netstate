@@ -49,7 +49,7 @@ pub fn hex_encode(bytes: &[u8]) -> String {
 pub enum Origin {
     /// Declared in the config repo and applied by netstate.
     Declared,
-    /// Created/changed outside of git (dashboard / direct API).
+    /// Created/changed outside the config file (dashboard / direct API).
     #[default]
     Manual,
 }

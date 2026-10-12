@@ -57,7 +57,6 @@ impl NetBirdClient {
     ///
     /// Sends a lightweight authenticated GET and returns `Ok(())` on success.
     /// Useful for setup checks and tests.
-    #[allow(dead_code)] // used by tests; candidate for a `netstate ping` command later
     pub async fn ping(&self) -> Result<(), ApiError> {
         self.send(Method::GET, "/api/networks", "network", None, None)
             .await?;

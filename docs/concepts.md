@@ -7,7 +7,7 @@ ledger works, and how drift detection decides what to flag.
 
 Every reconcile run answers one question:
 
-> Does the **live** NetBird organization match the **declared** state in git?
+> Does the **live** NetBird organization match the **declared** state in the config file?
 
 - **Declared** state is your YAML: `groups`, `peers`, `policies`.
 - **Live** state is what the NetBird API returns right now.
@@ -37,7 +37,7 @@ Everything netstate knows about a resource lives in a single JSON file —
 
 | Field           | Meaning |
 | --------------- | ------- |
-| `origin`        | `declared` (created by netstate from git) or `manual` (created/changed outside git) |
+| `origin`        | `declared` (created by netstate from the config file) or `manual` (created/changed outside the config file) |
 | `decision`      | `applied`, `pending`, `keep`, or `discard` |
 | `declared_hash` | Sha-256 of the declared spec (missing for manual-only resources) |
 | `applied_hash`  | Sha-256 of the spec netstate last applied |
@@ -121,7 +121,7 @@ apply             declared state restored
 
 Three properties make netstate CI-safe:
 
-1. **Never surprises**: anything outside git is surfaced as `pending` (or is
+1. **Never surprises**: anything outside the config file is surfaced as `pending` (or is
    auto-restored/auto-deleted under `reject` mode) before a human decides.
 2. **Idempotent**: a second `apply` with no changes performs zero writes; a
    repeat run after a failure simply re-reconciles.

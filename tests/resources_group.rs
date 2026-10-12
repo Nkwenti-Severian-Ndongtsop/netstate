@@ -12,11 +12,16 @@ fn valid_names() {
 
 #[test]
 fn invalid_names() {
+    // The only rule NetBird enforces is non-empty.
     assert!(validate_name("group", "").is_err());
-    assert!(validate_name("group", "my group").is_err());
-    assert!(validate_name("group", "group/v2").is_err());
-    assert!(validate_name("group", "group:prod").is_err());
-    assert!(validate_name("group", "group@prod").is_err());
+}
+
+#[test]
+fn netbird_lenient_names_are_valid() {
+    assert!(validate_name("group", "my group").is_ok());
+    assert!(validate_name("group", "group/v2").is_ok());
+    assert!(validate_name("group", "group:prod").is_ok());
+    assert!(validate_name("group", "group@prod").is_ok());
 }
 
 #[test]
@@ -42,14 +47,15 @@ fn validate_group_empty_name() {
 }
 
 #[test]
-fn validate_group_invalid_name_chars() {
+fn validate_group_lenient_name_is_ok() {
+    // NetBird accepts spaces in names; netstate must too.
     let group = Group {
         name: "has space".to_string(),
         description: "desc".to_string(),
         peers: vec![],
         source_file: None,
     };
-    assert!(group.validate().is_err());
+    assert!(group.validate().is_ok());
 }
 
 #[test]

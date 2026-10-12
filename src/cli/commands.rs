@@ -47,7 +47,19 @@ pub async fn run() -> Result<(), NetstateError> {
             discard_all,
         } => cmd_review(&state_path, &keep, &discard, keep_all, discard_all),
         Command::History { manual_kept } => cmd_history(&state_path, manual_kept),
+        Command::Ping => cmd_ping(&tool_config).await,
     }
+}
+
+/// Verify connectivity and credentials against the NetBird API.
+async fn cmd_ping(tool_config: &config::tool::ToolConfig) -> Result<(), NetstateError> {
+    let client = NetBirdClient::new(&tool_config.netbird)?;
+    client.ping().await?;
+    println!(
+        "connected to NetBird API at {}",
+        tool_config.netbird.base_url()
+    );
+    Ok(())
 }
 
 fn cmd_validate(path: &Path) -> Result<(), NetstateError> {
@@ -201,7 +213,7 @@ fn render_plan(scan: &engine::Scan, ledger: &Ledger) {
             ResourceStatus::ManualNew { .. } => match decision {
                 Decision::Keep => println!("  ^ {label:<32} keep — resource adopted"),
                 Decision::Discard => println!("  - {label:<32} discard — will be deleted on apply"),
-                _ => println!("  ! {label:<32} PENDING — created outside git"),
+                _ => println!("  ! {label:<32} PENDING — created outside the config file"),
             },
             ResourceStatus::ManualModified { declared, live, .. } => match decision {
                 Decision::Keep => println!("  ^ {label:<32} keep — manual change adopted"),
@@ -211,7 +223,7 @@ fn render_plan(scan: &engine::Scan, ledger: &Ledger) {
                     engine::display_members(declared)
                 ),
                 _ => println!(
-                    "  ! {label:<32} PENDING — modified outside git ({} → {})",
+                    "  ! {label:<32} PENDING — modified outside the config file ({} → {})",
                     engine::display_members(live),
                     engine::display_members(declared)
                 ),
@@ -221,7 +233,7 @@ fn render_plan(scan: &engine::Scan, ledger: &Ledger) {
                 Decision::Discard => {
                     println!("  + {label:<32} discard — will be restored on apply")
                 }
-                _ => println!("  ! {label:<32} PENDING — deleted outside git"),
+                _ => println!("  ! {label:<32} PENDING — deleted outside the config file"),
             },
         }
     }

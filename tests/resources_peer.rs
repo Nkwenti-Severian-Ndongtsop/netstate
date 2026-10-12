@@ -21,13 +21,14 @@ fn validate_peer_empty_name() {
 }
 
 #[test]
-fn validate_peer_invalid_name_chars() {
+fn validate_peer_lenient_name_is_ok() {
+    // NetBird accepts spaces in names; netstate must too.
     let peer = Peer {
         name: "bad name".to_string(),
         description: String::new(),
         source_file: None,
     };
-    assert!(peer.validate().is_err());
+    assert!(peer.validate().is_ok());
 }
 
 #[test]

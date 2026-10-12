@@ -119,7 +119,7 @@ Now force a manual change: from the NetBird dashboard, edit the `admins` group
 (remove a peer, change its membership). Run `plan`:
 
 ```
-  ! group admins          PENDING — created outside git
+  ! group admins          PENDING — created outside the config file
 ```
 
 Plan recorded the drift as a pending manual change instead of overwriting it.
@@ -163,6 +163,20 @@ CI-useful question: *"which manual resources have been adopted so far?"*
   netstate rejects multi-rule policies up front so you can't be surprised.
 - Re-running `apply` is a no-op when everything is in sync — the tool is safe
   for cron and CI.
+
+## 11. When something isn't working
+
+Start with `netstate ping` — it isolates network/credential problems from
+config problems in one command.
+
+For deeper diagnosis, raise the log level with `RUST_LOG`:
+
+```sh
+RUST_LOG=debug netstate plan      # why is my group showing as drift?
+RUST_LOG=trace netstate apply     # see the exact API request/response payloads
+```
+
+Levels: `error` → `warn` (default) → `info` → `debug` → `trace`.
 
 ## Next
 

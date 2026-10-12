@@ -120,17 +120,15 @@ fn duplicate_group_member_fails() {
 }
 
 #[test]
-fn invalid_peer_reference_name_fails() {
+fn lenient_peer_reference_name_is_accepted() {
+    // NetBird allows spaces in names, so a group member with a space is valid
+    // at validation time (it must still resolve to a declared peer).
     let cfg = ServerConfig {
         groups: vec![group("prod", &["has space"])],
-        peers: vec![],
+        peers: vec![peer("has space")],
         policies: vec![],
     };
-    let err = validate_declarations(&cfg).unwrap_err();
-    assert!(matches!(
-        err,
-        NetstateError::Resource(ResourceError::InvalidName { .. })
-    ));
+    assert!(validate_declarations(&cfg).is_ok());
 }
 
 #[test]

@@ -814,3 +814,41 @@ async fn writes_stay_within_concurrency_cap() {
         "every created group recorded as applied"
     );
 }
+
+#[tokio::test]
+async fn duplicate_peer_names_fail_fast_as_unreconcilable() {
+    let server = MockServer::start().await;
+    // Two live peers share the name "dup" — NetBird allows this, but netstate
+    // identifies peers by name, so membership for "dup" is ambiguous.
+    Mock::given(method("GET"))
+        .and(path("/api/peers"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!([
+            { "id": "p1", "name": "dup", "groups": [] },
+            { "id": "p2", "name": "dup", "groups": [] }
+        ])))
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/api/groups"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!([])))
+        .mount(&server)
+        .await;
+
+    let client = common::client_for(&server.uri()).await;
+    let config = ServerConfig {
+        groups: vec![common::group("prod")],
+        peers: vec![Peer {
+            name: "dup".to_string(),
+            description: String::new(),
+            source_file: None,
+        }],
+        policies: vec![],
+    };
+    let mut ledger = Ledger::default();
+
+    let err = apply(&client, &config, &common::tool("review"), &mut ledger)
+        .await
+        .unwrap_err();
+    assert!(matches!(err, NetstateError::Unreconcilable(_)));
+    assert!(err.to_string().contains("ambiguous"));
+}

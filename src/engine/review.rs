@@ -100,20 +100,23 @@ fn split_key(key: &str) -> (&str, &str) {
 }
 
 /// Resolve a review target (bare name or `kind/name`) to a ledger key.
+///
+/// A target is kind-qualified only when its prefix before the first `/` is a
+/// known kind (`group`/`policy`). Otherwise the whole string is treated as a
+/// bare name — which may itself contain `/`, since NetBird allows it (e.g. a
+/// group named `a/b` is addressed as `group/a/b` or, when unambiguous, as the
+/// bare name `a/b`).
 fn resolve_key(ledger: &Ledger, target: &str) -> Result<String, NetstateError> {
     if let Some((kind, name)) = target.split_once('/') {
-        if kind != KIND_GROUP && kind != KIND_POLICY {
-            return Err(NetstateError::Internal(format!(
-                "unknown resource kind '{kind}' in target '{target}' (use group/ or policy/)"
-            )));
+        if kind == KIND_GROUP || kind == KIND_POLICY {
+            let key = Ledger::key(kind, name);
+            if ledger.entry(&key).is_none() {
+                return Err(NetstateError::Internal(format!(
+                    "cannot resolve '{target}': no ledger entry for it"
+                )));
+            }
+            return Ok(key);
         }
-        let key = Ledger::key(kind, name);
-        if ledger.entry(&key).is_none() {
-            return Err(NetstateError::Internal(format!(
-                "cannot resolve '{target}': no ledger entry for it"
-            )));
-        }
-        return Ok(key);
     }
 
     let mut matches: Vec<String> = [KIND_GROUP, KIND_POLICY]

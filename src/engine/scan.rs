@@ -145,6 +145,38 @@ pub async fn scan(
         }
     }
 
+    // NetBird allows duplicate peer names, but netstate identifies peers by
+    // name. A name shared by more than one live peer cannot be reconciled
+    // unambiguously, so fail fast instead of silently picking one (which
+    // would misclassify group membership). Only names the declaration relies
+    // on (declared peers and declared group members) are checked.
+    if peers_needed {
+        let mut name_counts: HashMap<&str, usize> = HashMap::new();
+        for peer in &live_peers {
+            *name_counts.entry(peer.name.as_str()).or_insert(0) += 1;
+        }
+        let mut required: std::collections::HashSet<&str> =
+            server.peers.iter().map(|p| p.name.as_str()).collect();
+        for group in &server.groups {
+            required.extend(group.peers.iter().map(String::as_str));
+        }
+        let mut ambiguous: Vec<&str> = required
+            .into_iter()
+            .filter(|name| name_counts.get(name).copied().unwrap_or(0) > 1)
+            .collect();
+        ambiguous.sort();
+        if !ambiguous.is_empty() {
+            return Err(NetstateError::Unreconcilable(format!(
+                "peer name(s) are ambiguous: {} match(es) more than one live \
+                 peer. NetBird allows duplicate peer names, but netstate \
+                 identifies peers by name, so it cannot reconcile membership \
+                 for a name shared by multiple peers. Rename the duplicate \
+                 peer(s) in NetBird, or remove them from the declaration.",
+                ambiguous.join(", ")
+            )));
+        }
+    }
+
     let mut statuses: Vec<ResourceStatus> = Vec::new();
     if group_enabled {
         statuses.extend(classify_groups(
@@ -246,7 +278,7 @@ pub fn scope_enabled(tool: &ToolConfig, kind: &str) -> bool {
 fn status_description(status: &ResourceStatus) -> String {
     match status {
         ResourceStatus::ManualNew { kind, name } => {
-            format!("{kind} '{name}' created outside git")
+            format!("{kind} '{name}' created outside the config file")
         }
         ResourceStatus::ManualModified {
             kind,
@@ -254,12 +286,12 @@ fn status_description(status: &ResourceStatus) -> String {
             declared,
             live,
         } => format!(
-            "{kind} '{name}' modified outside git (declared: {}, live: {})",
+            "{kind} '{name}' modified outside the config file (declared: {}, live: {})",
             display_members(declared),
             display_members(live)
         ),
         ResourceStatus::ManualDeleted { kind, name } => {
-            format!("{kind} '{name}' deleted outside git")
+            format!("{kind} '{name}' deleted outside the config file")
         }
         ResourceStatus::InSync { .. } | ResourceStatus::DeclaredNew { .. } => String::new(),
     }
