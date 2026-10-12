@@ -1,0 +1,12 @@
+# Keep the build context small and avoid leaking local state/secrets.
+target
+.git
+.gitignore
+*.md
+docs
+tests
+examples
+scripts
+.github
+state.json
+netstate.config.json
