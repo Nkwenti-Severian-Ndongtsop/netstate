@@ -36,6 +36,8 @@ A full walkthrough lives in [docs/getting-started.md](docs/getting-started.md).
 | [Concepts](docs/concepts.md) | Declared vs live, the ledger, decisions, and drift detection |
 | [Architecture](architecture.md) | Design and module map |
 | [Roadmap](roadmap.md) | Version plan |
+| [K8s minimum resources](docs/kubernetes-minimum-resources.md) | Cluster size, image, pod resources, PVC, benchmarks |
+| [ADRs](docs/adr/README.md) | Architecture Decision Records |
 
 ## Features
 

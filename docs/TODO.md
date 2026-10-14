@@ -24,16 +24,23 @@ are recorded in [ADRs](adr/README.md).
 
 ## Next (in order)
 
-1. **Test the Helm chart + ArgoCD on the user's local cluster.**
-   - Test the ArgoCD setup of **monitoring a repo** (the config repo, or this
-     repo's chart) against the local cluster.
-   - Build/push the netstate image to a registry the cluster can pull
-     (`ghcr.io/nkwenti-severian-ndongtsop/netstate`) or a local registry.
-   - `helm install netstate charts/netstate` with a real `secret.netbirdToken`;
-     confirm the Sync-hook Job runs `netstate apply` and the PVC persists
-     `state.json` across runs.
-   - Test the Discord notification once (user's personal server webhook).
-   - Push the completed work (currently uncommitted) once tests pass.
+1. **Test the Helm chart + ArgoCD on the user's local cluster.** ⏳ *Ready to
+   test — not yet run.*
+   - Local k3s confirmed: v1.34.5, 8 CPU / 22 GiB, `local-path` storage.
+   - Image built and verified: `netstate:0.1.0`, 7.93 MB, static binary.
+   - Chart validated: `helm lint` clean, `helm template` renders 4 resources,
+     `helm package` works.
+   - **One prep item before the run:** get the image into the cluster —
+     push to GHCR (`ghcr.io/nkwenti-severian-ndongtsop/netstate`, docker is
+     already logged in) OR import into k3s containerd (`sudo k3s ctr images
+     import` — the containerd socket is root-only on this VM).
+   - Then: install the chart with a real NetBird token + Discord webhook;
+     test the ArgoCD flow of **monitoring a repo**; verify the Sync-hook Job
+     reconciles, the PVC persists `state.json`, and Discord notifies exactly
+     once per new pending change. Record benchmarks in
+     `docs/kubernetes-minimum-resources.md` §6.
+   - Push any remaining uncommitted docs (`README.md`,
+     `docs/kubernetes-minimum-resources.md`) once tests pass.
 
 2. **Release flow and pipeline.**
    - GitHub Actions to build + push the **Docker image** to GHCR on tag/release.
