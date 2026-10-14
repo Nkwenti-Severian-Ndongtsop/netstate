@@ -63,6 +63,8 @@ spec:
             - {{ . | quote }}
             {{- end }}
           env:
+            - name: RUST_LOG
+              value: {{ default "info" .Values.logging.level | quote }}
             - name: NETBIRD_API_TOKEN
               valueFrom:
                 secretKeyRef:

@@ -9,6 +9,9 @@ fullnameOverride: ""
 image:
   repository: ghcr.io/nkwenti-severian-ndongtsop/netstate
   # Tag of the image to use. Defaults to the chart's appVersion when empty.
+  # Use immutable, unique tags per release (e.g. 1.0.0, never overwritten) so
+  # IfNotPresent is safe. If you reuse a fixed tag while iterating, set
+  # pullPolicy: Always so the cluster doesn't serve a stale image.
   tag: ""
   pullPolicy: IfNotPresent
 # Pull secrets for a private image registry.
@@ -69,9 +72,10 @@ secret:
   discordWebhook: ""
 
 # State ledger persistence (ADR 0002: the ledger lives on a PVC).
+# The ledger is a few KB per resource, so a small size is plenty.
 persistence:
   enabled: true
-  size: 1Gi
+  size: 200Mi
   storageClass: ""
   accessMode: ReadWriteOnce
   # Use an existing PVC instead of creating one.
@@ -113,6 +117,12 @@ resources:
   limits:
     cpu: 500m
     memory: 128Mi
+
+# Logging verbosity for the reconcile Job (sets RUST_LOG).
+# error | warn | info | debug | trace. "info" shows what the Job is doing,
+# including whether notifications are enabled/configured and when one is sent.
+logging:
+  level: info
 
 # ServiceAccount for the Job. No cluster permissions are needed to call the
 # NetBird API, so this is off by default; enable it for git write-back or a

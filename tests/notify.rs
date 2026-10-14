@@ -30,7 +30,7 @@ fn pending_message_lists_changes_and_review_hint() {
         ),
     ]);
 
-    assert!(msg.contains("2 new manual change(s)"), "msg: {msg}");
+    assert!(msg.contains("2 new manual changes"), "msg: {msg}");
     assert!(
         msg.contains("group 'prod-servers' modified outside the config file"),
         "msg: {msg}"
@@ -39,9 +39,14 @@ fn pending_message_lists_changes_and_review_hint() {
         msg.contains("group 'rogue' created outside the config file"),
         "msg: {msg}"
     );
-    assert!(msg.contains("netstate review"), "msg: {msg}");
-    assert!(msg.contains("--keep"), "msg: {msg}");
-    assert!(msg.contains("--discard"), "msg: {msg}");
+    assert!(msg.contains("What changed:"), "msg: {msg}");
+    assert!(msg.contains("netstate review --keep <name>"), "msg: {msg}");
+    assert!(
+        msg.contains("netstate review --discard <name>"),
+        "msg: {msg}"
+    );
+    assert!(msg.contains("--keep-all"), "msg: {msg}");
+    assert!(msg.contains("--discard-all"), "msg: {msg}");
 }
 
 #[test]
@@ -51,7 +56,10 @@ fn pending_message_singular() {
         "rogue",
         "group 'rogue' created outside the config file",
     )]);
-    assert!(msg.contains("1 new manual change"), "msg: {msg}");
+    assert!(
+        msg.contains("spotted 1 new manual change in NetBird"),
+        "msg: {msg}"
+    );
 }
 
 #[tokio::test]

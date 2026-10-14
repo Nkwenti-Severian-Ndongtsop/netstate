@@ -11,47 +11,42 @@ are recorded in [ADRs](adr/README.md).
       `pending` ledger for manual changes.
 - [x] NetBird parity: non-empty name rule, duplicate-peer fail-fast, typed API
       errors (401/403/404/409/422/429), idempotent delete-of-missing.
-- [x] `RUST_LOG` debug/trace instrumentation.
+- [x] `RUST_LOG` debug/trace instrumentation; `--json` mode skips the banner so
+      machine/Job logs stay clean.
 - [x] `scripts/ci-check.sh` local CI mirror; 172 tests green.
 - [x] Static, musl, 7.9 MB Docker image (scratch runtime).
 - [x] **Discord notifications** for newly-staged pending manual changes
       (`notifications.discord.webhookUrl` + `NETSTATE_DISCORD_WEBHOOK` env;
-      notify-once dedup via the ledger's `manual_detected` event).
+      notify-once dedup via the ledger's `manual_detected` event). Logs confirm
+      every run whether notifications are enabled/configured and when one is
+      sent (channel-ready: Discord now, Slack later).
 - [x] ArgoCD deployment design approved and recorded as ADRs 0001–0005.
 - [x] **Helm chart** (`charts/netstate`) designed and validated: ConfigMap,
-      Sync-hook Job, Secret, PVC, optional ServiceAccount; `helm lint` and
-      `helm template` clean across all value branches (ADR 0004).
+      Sync-hook Job, Secret, PVC, optional ServiceAccount; `RUST_LOG` default
+      `info` so reconcile logs (incl. notification confirmations) are visible.
+- [x] **On-cluster test (local k3s, real NetBird + Discord): all green.** See
+      `docs/kubernetes-minimum-resources.md` §6 for the verified checklist and
+      benchmarks.
 
 ## Next (in order)
 
-1. **Test the Helm chart + ArgoCD on the user's local cluster.** ⏳ *Ready to
-   test — not yet run.*
-   - Local k3s confirmed: v1.34.5, 8 CPU / 22 GiB, `local-path` storage.
-   - Image built and verified: `netstate:0.1.0`, 7.93 MB, static binary.
-   - Chart validated: `helm lint` clean, `helm template` renders 4 resources,
-     `helm package` works.
-   - **One prep item before the run:** get the image into the cluster —
-     push to GHCR (`ghcr.io/nkwenti-severian-ndongtsop/netstate`, docker is
-     already logged in) OR import into k3s containerd (`sudo k3s ctr images
-     import` — the containerd socket is root-only on this VM).
-   - Then: install the chart with a real NetBird token + Discord webhook;
-     test the ArgoCD flow of **monitoring a repo**; verify the Sync-hook Job
-     reconciles, the PVC persists `state.json`, and Discord notifies exactly
-     once per new pending change. Record benchmarks in
-     `docs/kubernetes-minimum-resources.md` §6.
-   - Push any remaining uncommitted docs (`README.md`,
-     `docs/kubernetes-minimum-resources.md`) once tests pass.
-
-2. **Release flow and pipeline.**
+1. **Release flow and pipeline.**
    - GitHub Actions to build + push the **Docker image** to GHCR on tag/release.
    - GitHub Actions to **package + publish the Helm chart** (GH Pages index or
      OCI) on release.
    - **GitHub Releases** wiring: changelog, image + chart versioned together.
+   - Use **immutable image tags** (unique per release) so `pullPolicy:
+     IfNotPresent` is safe — or `Always` while iterating on a fixed tag
+     (stale-image lesson, min-resources doc §7).
    - (Consider an ADR for the release pipeline and chart repository choice.)
 
+2. **Test the ArgoCD repo-monitoring flow** (user's local cluster).
+   - The chart + reconcile were tested directly via Helm; next is wiring the
+     ArgoCD Application to monitor a config repo and drive the Sync-hook Job.
+
 3. **Final documentation pass.**
-   - Choose a documentation tool for the site (the user wants something with
-     colors similar to **NetBird / NetState** branding).
+   - Choose a documentation tool for the site (user wants colors similar to
+     **NetBird / NetState** branding).
    - Document everything built so far (CLI, engine, Discord, deployment,
      release flow).
 
@@ -60,7 +55,7 @@ are recorded in [ADRs](adr/README.md).
      Job runs plain `apply --json`; pending changes alert via Discord instead).
    - Git write-back of the ledger with an `.argocd-ignore`d path (ADR 0002).
    - Kubernetes Operator for continuous drift detection (ADR 0001).
-   - Additional notification channels beyond Discord (ADR 0003).
+   - Additional notification channels beyond Discord (Slack) (ADR 0003).
 
 ## How to verify
 

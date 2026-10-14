@@ -89,20 +89,30 @@ pub async fn discord(webhook_url: &str, content: &str) -> Result<(), NotifyError
     })
 }
 
-/// Build the human-readable Discord message describing newly-staged pending
-/// manual changes, including how to review them.
+/// Build the human-friendly chat message describing newly-staged pending
+/// manual changes and how to review them. Written to be warm and actionable,
+/// not a raw dump of the ledger.
 pub fn build_pending_message(pending: &[NewPending]) -> String {
+    let n = pending.len();
+    let what = if n == 1 { "change" } else { "changes" };
+
     let mut out = format!(
-        "netstate: {} new manual change(s) detected in NetBird",
-        pending.len()
+        "Heads up! netstate spotted {n} new manual {what} in NetBird, made \
+         outside the config repo (usually through the dashboard). \
+         Nothing was overwritten - each one is staged as pending until a \
+         human decides what to do."
     );
+
+    out.push_str("\n\nWhat changed:");
     for change in pending {
-        out.push_str("\n- ");
+        out.push_str("\n  - ");
         out.push_str(&change.detail);
     }
-    out.push_str(
-        "\n\nReview with `netstate review` (--keep <name> to adopt, \
-         --discard <name> to revert, or --keep-all / --discard-all).",
-    );
+
+    out.push_str("\n\nHow to review:");
+    out.push_str("\n  - Keep a change:       netstate review --keep <name>");
+    out.push_str("\n  - Revert a change:     netstate review --discard <name>");
+    out.push_str("\n  - Everything at once:  netstate review --keep-all / --discard-all");
+    out.push_str("\n\nRun `netstate review` (no arguments) to see the full list.");
     out
 }

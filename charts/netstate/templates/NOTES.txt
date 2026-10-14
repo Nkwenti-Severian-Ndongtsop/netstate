@@ -1,5 +1,6 @@
 NetState is installed as an ArgoCD Sync-hook Job: every time ArgoCD syncs this
-release, the Job runs `netstate apply` against your NetBird organization.
+release, the Job runs `netstate apply` against your NetBird organization. It is
+a one-shot, tiny Job - it appears for a few seconds, reconciles, and disappears.
 
 Declared state
 --------------
@@ -23,6 +24,19 @@ Existing Secret keys: `token` (NetBird token) and `discord-webhook` (optional
 Discord webhook URL). Override with `existingSecret.tokenKey` /
 `existingSecret.discordWebhookKey`.
 
+Notifications
+-------------
+When netstate spots a manual change made outside the config repo (e.g. from the
+dashboard), it stages it as pending and, if a Discord webhook is configured,
+posts a friendly summary. Logs confirm the state each run:
+
+  INFO notifications enabled via Discord; posting new pending manual changes
+  INFO Discord webhook notification delivered
+  INFO notification sent on Discord for new pending manual changes
+
+A re-run of the same drift does not alert again (dedup). Set `logging.level` to
+change verbosity (info by default).
+
 Verifying
 ---------
   # Render the manifests without installing:
@@ -32,12 +46,12 @@ Verifying
   # See what the reconcile Job did (it is auto-deleted on success):
   kubectl -n {{ .Release.Namespace }} get jobs --selector app.kubernetes.io/instance=netstate
 
-Manual changes made outside server.yaml are staged as pending and announced on
-Discord. Review them by running the CLI in review mode:
+Reviewing pending manual changes (run the CLI in review mode):
 
-  netstate review --keep <name>   # adopt the manual change
-  netstate review --discard <name>  # revert to declared state
+  netstate review --keep <name>      # adopt the manual change
+  netstate review --discard <name>   # revert to declared state
+  netstate review                    # list everything pending
 
-To make a pending change fail the sync (hard CI gate) instead:
+To make a pending change fail the sync (hard CI gate) instead of notifying:
 
   --set job.extraArgs[0]='--fail-on-pending'

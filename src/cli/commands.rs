@@ -18,9 +18,12 @@ pub async fn run() -> Result<(), NetstateError> {
     // Load tool config for banner display and command execution.
     let tool_config = config::tool::load(&cli.config)?;
 
-    // Display the banner before any command output. In machine-readable mode
-    // it moves to stderr so stdout carries only the JSON document.
-    banner::print(&tool_config, cli.json);
+    // Display the banner for interactive use. In machine-readable mode
+    // (`--json`, e.g. the ArgoCD reconcile Job) it is skipped entirely so
+    // logs stay clean and stdout carries only the JSON document.
+    if !cli.json {
+        banner::print(&tool_config, false);
+    }
 
     let state_path = cli
         .state_file
@@ -157,27 +160,40 @@ async fn cmd_apply(
     Ok(())
 }
 
-/// Best-effort Discord notification for newly-staged pending manual changes.
+/// Best-effort chat notification (Discord now, Slack later) for newly-staged
+/// pending manual changes.
 ///
 /// Notifications are advisory: a delivery failure is logged (never fatal) and
-/// nothing is sent when no webhook is configured or no change is fresh, so a
-/// given manual change alerts exactly once.
+/// nothing is sent when no channel is configured or no change is fresh, so a
+/// given manual change alerts exactly once. Whether a channel is enabled and
+/// configured is logged every run so it is always visible in the logs.
 async fn notify_pending(tool_config: &config::tool::ToolConfig, pending: &[engine::NewPending]) {
     let Some(webhook_url) = tool_config.discord_webhook_url() else {
-        tracing::debug!("no Discord webhook configured; skipping notification");
+        tracing::info!(
+            "notifications not configured (no Discord webhook) - new pending \
+             changes will not be posted to Discord/Slack"
+        );
         return;
     };
     if pending.is_empty() {
+        tracing::info!("notifications enabled via Discord; no new pending changes to report");
         return;
     }
 
+    tracing::info!(
+        count = pending.len(),
+        "notifications enabled via Discord; posting new pending manual changes"
+    );
     let content = crate::notify::build_pending_message(pending);
     match crate::notify::discord(&webhook_url, &content).await {
         Ok(()) => tracing::info!(
             count = pending.len(),
-            "sent Discord notification for new pending manual changes"
+            "notification sent on Discord for new pending manual changes"
         ),
-        Err(e) => tracing::warn!(error = %e, "Discord notification failed (continuing)"),
+        Err(e) => tracing::warn!(
+            error = %e,
+            "failed to send Discord notification (continuing without it)"
+        ),
     }
 }
 

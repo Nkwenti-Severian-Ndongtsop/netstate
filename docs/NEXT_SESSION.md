@@ -1,9 +1,9 @@
 # NetState — Next Session Handoff
 
 > **Purpose:** This file is a self-contained prompt for the model that continues
-> this work. It captures the current state, what was decided, and exactly what
-> to build next. Read this first, then `docs/argocd-deployment-design.md` for
-> the deployment design and `docs/adr/README.md` for the decision records.
+> this work. Read this first, then `docs/argocd-deployment-design.md`, the
+> decision records in `docs/adr/README.md`, and the benchmarked numbers in
+> `docs/kubernetes-minimum-resources.md`.
 
 ---
 
@@ -21,70 +21,58 @@ Commands: `validate`, `plan`, `apply`, `review`, `history`, `ping`.
 
 ## 2. Current state
 
-**Committed (origin/main):**
-- `95a1d67` — NetBird parity, API error hardening, `ping`, debug logging,
-  local CI check (158 tests).
-- `ceddca2` — rustls-based static Docker image + ArgoCD deployment design;
-  `charts/` (obsolete CronJob chart) deleted.
+**Committed + pushed (origin/main):**
+- `932fc0c` — Helm chart + Discord feature + ADRs + docs (user committed).
+- `9039f03` — Kubernetes min-resources doc + readiness notes (committed by the
+  assistant with the repo's author identity).
 
 **Uncommitted (this session — do not lose):**
-- **Discord notifications** — when a manual change is *newly* staged as
-  `pending`, netstate posts to a Discord webhook (config
-  `notifications.discord.webhookUrl` or `NETSTATE_DISCORD_WEBHOOK` env var).
-  Notify-once dedup lives in the ledger's `manual_detected` history event.
-  Best-effort: a webhook failure never fails reconciliation. `--fail-on-pending`
-  stays an optional CI gate (not the default). 172 tests pass.
-- **Architecture Decision Records** (`docs/adr/`, ADRs 0001–0005) and a living
-  `docs/TODO.md`. **ADR 0004 was revised**: the runtime is a **Helm chart**, not
-  plain manifests (the user reversed the earlier "no Helm" decision).
-- **Helm chart** `charts/netstate` — ConfigMap (server.yaml +
-  netstate.config.json), ArgoCD **Sync-hook Job**, Secret, PVC, optional
-  ServiceAccount. Validated: `helm lint` clean, `helm template` correct across
-  all value branches, `helm package` works.
+- Humanized Discord message, notification enable/configure/sent logging
+  (channel-ready: Discord now, Slack later), `--json` banner suppression,
+  chart `logging.level` (RUST_LOG=info) + image tag/pullPolicy guidance +
+  friendlier NOTES, and the fully benchmarked min-resources doc.
 
-**Not committed** (no plain `deploy/` manifests — the user rejected them).
+**On-cluster test — DONE (all green)** on the local k3s with the real NetBird
+org + real Discord webhook:
+- Chart deploys; Sync-hook Job runs `apply --json`; 5 real org resources
+  (`All`, `adguard`, `prod-servers`, `staging-servers`, `Default`) staged as
+  `pending` (skipped — nothing changed).
+- PVC persists `state.json` across runs (ADR 0002 verified).
+- Discord: enabled+configured logged, humanized message sent once, dedup
+  confirmed on re-run. Full confirmation in Job logs.
+- Benchmarks: image 7.93 MB, binary ~5.1 MB, plan = 1.23 s / ~4.5 MiB RSS /
+  0.06 s CPU, Job 4–10 s, image pull ~194 ms (local registry).
+- **Lesson learned:** `pullPolicy: IfNotPresent` + a reused tag served a stale
+  image on k3s — use immutable per-release tags or `Always` while iterating.
 
 ---
 
-## 3. The plan the user gave
+## 3. The plan (user's, moving gradually)
 
-Moving gradually, in this order:
-
-1. ~~Design the Helm chart~~ → **done this session.**
-2. **Test it on the user's local cluster** — specifically test the ArgoCD flow
-   of **monitoring a repo**; then test everything; then **push**.
-3. **Next:** release flow + pipeline for the **Docker image** and the **Helm
-   chart** (GitHub Releases).
-4. **Finally:** documentation with a tool whose colors resemble **NetBird /
+1. ~~Design the Helm chart~~ — done.
+2. ~~Test on the local cluster (chart + reconcile + Discord + benchmarks)~~ —
+   **done this session, all green.**
+3. **Push** the uncommitted changes (this session's polish + docs).
+4. **Next:** release flow + pipeline for the **Docker image** and the **Helm
+   chart** (GitHub Releases), using immutable image tags.
+5. **Also:** test the **ArgoCD repo-monitoring** flow (Application watching a
+   config repo that drives the Sync-hook Job).
+6. **Finally:** documentation with a tool whose colors resemble **NetBird /
    NetState** branding.
 
 ---
 
-## 4. The Helm chart
+## 4. The Helm chart (`charts/netstate`)
 
-`charts/netstate` (`version 0.1.0`, `appVersion 0.1.0`).
-
-| File | Purpose |
-|---|---|
-| `Chart.yaml` | Chart metadata |
-| `values.yaml` | `serverConfig`, `toolConfig`, `existingSecret`, `secret`, `persistence`, `job`, `securityContext`, `resources`, `serviceAccount`, scheduling |
-| `values.schema.json` | JSON schema (validated by `helm lint`) |
-| `templates/_helpers.tpl` | name/label/secret/pvc/SA helpers + `netstate.toolConfigJson` |
-| `templates/configmap.yaml` | `server.yaml` + `netstate.config.json` (sync-wave 0) |
-| `templates/secret.yaml` | Created only when `existingSecret.name` is empty and a secret value is set (sync-wave 0) |
-| `templates/pvc.yaml` | State ledger PVC, `fsGroup: 10001` (sync-wave 0) |
-| `templates/job.yaml` | Sync-hook Job `netstate apply --json` (sync-wave 1) |
-| `templates/serviceaccount.yaml` | Off by default (no cluster perms needed) |
-| `templates/NOTES.txt` | Install/verify instructions |
-
-Key behaviors:
-- Job runs `apply --json` on every ArgoCD sync; ConfigMap/Secret/PVC apply first
-  (sync-wave 0 vs 1).
-- `NETBIRD_API_TOKEN` from the Secret; `NETSTATE_DISCORD_WEBHOOK` optional.
-- Non-root UID 10001, read-only root fs, all capabilities dropped.
-- `job.extraArgs` supports `--fail-on-pending` (opt-in hard gate).
-- Default image `ghcr.io/nkwenti-severian-ndongtsop/netstate:<appVersion>` —
-  **not published yet**; must be built/pushed before cluster testing.
+- `version 0.1.0`, `appVersion 0.1.0`.
+- Templates: ConfigMap (`server.yaml` + `netstate.config.json`), Secret,
+  PVC, Sync-hook **Job** (sync-wave 0 → 1), optional ServiceAccount.
+- `logging.level` (default `info`) → `RUST_LOG`, so reconcile logs show the
+  notification state (enabled/configured/sent) every run.
+- Default image `ghcr.io/nkwenti-severian-ndongtsop/netstate:<appVersion>`
+  (not published to GHCR yet — GHCR token has read-only scope; local testing
+  used a localhost:5000 registry + `pullPolicy: Always`).
+- Non-root UID 10001, read-only root fs, dropped caps, `fsGroup: 10001`.
 
 Validate:
 ```sh
@@ -92,57 +80,50 @@ helm lint charts/netstate
 helm template netstate charts/netstate --namespace netstate
 ```
 
----
+## 5. Test environment notes
 
-## 5. Verified facts about the real NetBird API (from live testing)
-
-- Auth header `Authorization: Token <token>` works (also `Bearer`).
-- Base URL `https://api.netbird.io`.
-- Error body is JSON `{"message": "...", "code": <int>}`.
-- Status codes: 401 invalid token, 404 GET-not-found, **400** delete-not-found,
-  **409** duplicate name, **422** validation.
-- Group/peer/policy response shapes match the code's DTOs (extra fields ignored).
-- NetBird name rule is **non-empty only** (accepts spaces, symbols, unicode,
-  slashes, 300-char names).
-- NetBird allows **duplicate peer names** (the user's org has duplicates).
-
----
+- **Cluster:** k3s single-node on this VM (`kubectl` works as user `cypher`);
+  `local-path` storage class; metrics-server present. Containerd socket is
+  root-only (no passwordless sudo) → use the **localhost:5000 docker registry**
+  to feed images to k3s (pullPolicy must be `Always` for same-tag updates).
+- **Toolchain:** user-local Rust (`~/.cargo`), GCC (`~/toolchain`), Helm
+  (`~/.local/bin`) — source `~/toolchain-env.sh` before cargo/helm/gcc.
+- **NetBird org has:** groups `All`, `adguard`, `prod-servers`,
+  `staging-servers` + policy `Default` — all currently `pending` in the test
+  ledger. Review with `netstate review --keep/--discard` when desired.
+- **Secrets** (real token + webhook) were used via `/tmp/values-netstate.yaml`
+  and env vars only — never committed.
 
 ## 6. How to verify your work
 
 ```sh
-./scripts/ci-check.sh            # mirrors CI: fmt, clippy, test, e2e, audit
-cargo test                       # 172 tests
+source ~/toolchain-env.sh
+./scripts/ci-check.sh --skip-audit   # fmt, clippy, test, e2e (audit needs cmake; runs in CI)
+cargo test                           # 172 tests
 cargo clippy --all-targets --all-features
 cargo fmt -- --check
 helm lint charts/netstate
-helm template netstate charts/netstate --namespace netstate
 ```
 
-Real-API testing (user's personal NetBird cloud token):
-`NETBIRD_API_TOKEN=<token>` — use `netstate ping` first, then `plan` (read-only)
-before any `apply`. Always clean up any temp resources you create.
+## 7. Key files map
 
-> **Toolchain note:** this Linux environment has no system Rust/C toolchain.
-> A user-local toolchain was installed via `rustup` (`~/.cargo`) and a
-> user-local GCC via extracted debs (`~/toolchain`); `helm` is in `~/.local/bin`.
-> Source `~/toolchain-env.sh` before any cargo/helm/gcc command.
+| File | Purpose |
+|---|---|
+| `src/notify.rs` | Chat notification client + humanized message builder |
+| `src/cli/commands.rs` | `notify_pending` logging (enabled/configured/sent), banner skip in `--json` |
+| `src/config/tool.rs` | `notifications.discord` + `NETSTATE_DISCORD_WEBHOOK` resolution |
+| `src/engine/scan.rs` | New-pending detection (notify dedup) |
+| `charts/netstate/` | Helm chart (ConfigMap, Job, Secret, PVC, SA) |
+| `docs/kubernetes-minimum-resources.md` | Min resources + live benchmarks |
+| `docs/adr/` | Decision records 0001–0005 |
+| `docs/TODO.md` | Living work list |
+| `docs/NEXT_SESSION.md` | This handoff |
 
----
+## 8. Immediate next steps (in order)
 
-## 7. Immediate next steps (in order)
-
-1. **Test on the user's local cluster** (user provides cluster/ArgoCD access
-   and a NetBird token / Discord webhook):
-   - Build + push the image (`ghcr.io/nkwenti-severian-ndongtsop/netstate`) or
-     point the chart at a local registry.
-   - Stand up the ArgoCD **repo-monitoring** flow; `helm install netstate
-     charts/netstate` with a real `secret.netbirdToken`.
-   - Confirm the Sync-hook Job reconciles and the PVC persists `state.json`;
-     confirm a Discord notification arrives exactly once per new pending change.
-2. **Push** the completed work (currently uncommitted) once tests pass.
-3. **Release pipeline**: GHCR image build/push + Helm chart package/publish +
-   GitHub Releases.
-4. **Final documentation** pass with NetBird/NetState-style colors.
-
-See `docs/TODO.md` for the full living work list.
+1. **Commit + push** this session's changes (humanized message, notification
+   logging, banner fix, chart logging/pullPolicy, benchmarked docs).
+2. **Release pipeline** (ADR-worthy): GHCR image build/push + Helm chart
+   publish + GitHub Releases, immutable tags.
+3. **ArgoCD repo-monitoring test** on the local cluster.
+4. **Final docs** with NetBird/NetState-style branding.
