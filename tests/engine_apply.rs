@@ -483,6 +483,7 @@ async fn policy_created_after_group_created_in_same_run() {
         resources: vec![KIND_GROUP.to_string(), KIND_POLICY.to_string()],
         state_file: None,
         netbird: netstate::config::tool::NetbirdConfig::default(),
+        notifications: Default::default(),
     };
 
     let report = apply(&client, &config, &tool, &mut ledger).await.unwrap();
@@ -851,4 +852,36 @@ async fn duplicate_peer_names_fail_fast_as_unreconcilable() {
         .unwrap_err();
     assert!(matches!(err, NetstateError::Unreconcilable(_)));
     assert!(err.to_string().contains("ambiguous"));
+}
+
+#[tokio::test]
+async fn apply_reports_new_pending_only_on_first_run() {
+    let server = live_rogue().await;
+    // No write is expected: the manual-new group is skipped pending review.
+    let client = common::client_for(&server.uri()).await;
+    let config = empty_config();
+    let mut ledger = Ledger::default();
+
+    // First apply: the rogue group is newly staged as pending.
+    let report = apply(&client, &config, &common::tool("review"), &mut ledger)
+        .await
+        .unwrap();
+    assert_eq!(report.pending(), 1);
+    assert_eq!(
+        report.new_pending().len(),
+        1,
+        "first run reports the new pending change"
+    );
+    assert_eq!(report.new_pending()[0].name, "rogue");
+
+    // Second apply with the same drift, still unresolved: not re-reported —
+    // the notification dedup lives here.
+    let report = apply(&client, &config, &common::tool("review"), &mut ledger)
+        .await
+        .unwrap();
+    assert_eq!(report.pending(), 1);
+    assert!(
+        report.new_pending().is_empty(),
+        "same pending drift must not re-notify"
+    );
 }

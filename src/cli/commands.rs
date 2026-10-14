@@ -108,6 +108,7 @@ async fn cmd_plan(
     if ledger != before {
         store.save(&ledger)?;
     }
+    notify_pending(tool_config, &scan.new_pending).await;
 
     if json {
         println!("{}", plan_json(&scan, &ledger));
@@ -138,6 +139,7 @@ async fn cmd_apply(
     if ledger != before {
         store.save(&ledger)?;
     }
+    notify_pending(tool_config, report.new_pending()).await;
 
     if json {
         println!("{}", report_json(&report));
@@ -153,6 +155,30 @@ async fn cmd_apply(
         std::process::exit(2);
     }
     Ok(())
+}
+
+/// Best-effort Discord notification for newly-staged pending manual changes.
+///
+/// Notifications are advisory: a delivery failure is logged (never fatal) and
+/// nothing is sent when no webhook is configured or no change is fresh, so a
+/// given manual change alerts exactly once.
+async fn notify_pending(tool_config: &config::tool::ToolConfig, pending: &[engine::NewPending]) {
+    let Some(webhook_url) = tool_config.discord_webhook_url() else {
+        tracing::debug!("no Discord webhook configured; skipping notification");
+        return;
+    };
+    if pending.is_empty() {
+        return;
+    }
+
+    let content = crate::notify::build_pending_message(pending);
+    match crate::notify::discord(&webhook_url, &content).await {
+        Ok(()) => tracing::info!(
+            count = pending.len(),
+            "sent Discord notification for new pending manual changes"
+        ),
+        Err(e) => tracing::warn!(error = %e, "Discord notification failed (continuing)"),
+    }
 }
 
 /// List pending manual changes, or resolve them to keep/discard.

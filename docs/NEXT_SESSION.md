@@ -3,7 +3,7 @@
 > **Purpose:** This file is a self-contained prompt for the model that continues
 > this work. It captures the current state, what was decided, and exactly what
 > to build next. Read this first, then `docs/argocd-deployment-design.md` for
-> the full deployment design.
+> the deployment design and `docs/adr/README.md` for the decision records.
 
 ---
 
@@ -19,50 +19,82 @@ Commands: `validate`, `plan`, `apply`, `review`, `history`, `ping`.
 
 ---
 
-## 2. Current state (what is DONE and committed)
+## 2. Current state
 
-**HEAD = `95a1d67`** — "Add NetBird parity, API error hardening, ping command,
-debug logging, and local CI check" (pushed to `origin/main`). 158 tests pass,
-clippy + fmt clean.
+**Committed (origin/main):**
+- `95a1d67` — NetBird parity, API error hardening, `ping`, debug logging,
+  local CI check (158 tests).
+- `ceddca2` — rustls-based static Docker image + ArgoCD deployment design;
+  `charts/` (obsolete CronJob chart) deleted.
 
-Committed in that batch:
-- **API error hardening** — maps real NetBird errors (401/403/404/409/422/429)
-  to typed `ApiError` variants carrying the API's `message`; delete-of-missing
-  is idempotent.
-- **NetBird parity** — name validation relaxed to "non-empty only" (matches the
-  real API); fail-fast on ambiguous duplicate peer names.
-- **Wording** — "outside git" → "outside the config file".
-- **Debug/trace instrumentation** — `RUST_LOG` (error/warn/info/debug/trace);
-  trace logs API request/response bodies, debug logs diff classification.
-- **`netstate ping`** command.
-- **CLI integration tests** (`tests/cli_integration.rs`, 8 tests).
-- **`scripts/ci-check.sh`** — mirrors the GitHub Actions pipeline locally.
+**Uncommitted (this session — do not lose):**
+- **Discord notifications** — when a manual change is *newly* staged as
+  `pending`, netstate posts to a Discord webhook (config
+  `notifications.discord.webhookUrl` or `NETSTATE_DISCORD_WEBHOOK` env var).
+  Notify-once dedup lives in the ledger's `manual_detected` history event.
+  Best-effort: a webhook failure never fails reconciliation. `--fail-on-pending`
+  stays an optional CI gate (not the default). 172 tests pass.
+- **Architecture Decision Records** (`docs/adr/`, ADRs 0001–0005) and a living
+  `docs/TODO.md`. **ADR 0004 was revised**: the runtime is a **Helm chart**, not
+  plain manifests (the user reversed the earlier "no Helm" decision).
+- **Helm chart** `charts/netstate` — ConfigMap (server.yaml +
+  netstate.config.json), ArgoCD **Sync-hook Job**, Secret, PVC, optional
+  ServiceAccount. Validated: `helm lint` clean, `helm template` correct across
+  all value branches, `helm package` works.
 
----
-
-## 3. Current working tree (UNCOMMITTED — do not lose)
-
-These are staged/new but **not committed**:
-
-- `Cargo.toml` / `Cargo.lock` — switched `reqwest` to **rustls**
-  (`default-features = false, features = ["json","rustls-tls","http2","charset"]`)
-  and added an optimized `[profile.release]` (`lto`, `codegen-units=1`,
-  `strip`, `panic="abort"`).
-- `Dockerfile` — multi-stage, **scratch** runtime, static musl binary,
-  BuildKit cache mounts, `--locked`. Image is **7.9MB**; binary is static,
-  stripped, 5.1MB. Verified: `--help` and real-API `ping` work in-container.
-- `.dockerignore`
-- `charts/` — **OBSOLETE CronJob Helm chart. DELETE IT.** The user rejected
-  CronJob; the deployment is now ArgoCD event-driven (see §5).
-- `docs/argocd-deployment-design.md` — the approved deployment design.
-
-> **Action for the next model:** commit the rustls + Dockerfile work, and
-> **remove `charts/`** (the CronJob chart). Do NOT commit the design doc as
-> "done" — it's a living design.
+**Not committed** (no plain `deploy/` manifests — the user rejected them).
 
 ---
 
-## 4. Verified facts about the real NetBird API (from live testing)
+## 3. The plan the user gave
+
+Moving gradually, in this order:
+
+1. ~~Design the Helm chart~~ → **done this session.**
+2. **Test it on the user's local cluster** — specifically test the ArgoCD flow
+   of **monitoring a repo**; then test everything; then **push**.
+3. **Next:** release flow + pipeline for the **Docker image** and the **Helm
+   chart** (GitHub Releases).
+4. **Finally:** documentation with a tool whose colors resemble **NetBird /
+   NetState** branding.
+
+---
+
+## 4. The Helm chart
+
+`charts/netstate` (`version 0.1.0`, `appVersion 0.1.0`).
+
+| File | Purpose |
+|---|---|
+| `Chart.yaml` | Chart metadata |
+| `values.yaml` | `serverConfig`, `toolConfig`, `existingSecret`, `secret`, `persistence`, `job`, `securityContext`, `resources`, `serviceAccount`, scheduling |
+| `values.schema.json` | JSON schema (validated by `helm lint`) |
+| `templates/_helpers.tpl` | name/label/secret/pvc/SA helpers + `netstate.toolConfigJson` |
+| `templates/configmap.yaml` | `server.yaml` + `netstate.config.json` (sync-wave 0) |
+| `templates/secret.yaml` | Created only when `existingSecret.name` is empty and a secret value is set (sync-wave 0) |
+| `templates/pvc.yaml` | State ledger PVC, `fsGroup: 10001` (sync-wave 0) |
+| `templates/job.yaml` | Sync-hook Job `netstate apply --json` (sync-wave 1) |
+| `templates/serviceaccount.yaml` | Off by default (no cluster perms needed) |
+| `templates/NOTES.txt` | Install/verify instructions |
+
+Key behaviors:
+- Job runs `apply --json` on every ArgoCD sync; ConfigMap/Secret/PVC apply first
+  (sync-wave 0 vs 1).
+- `NETBIRD_API_TOKEN` from the Secret; `NETSTATE_DISCORD_WEBHOOK` optional.
+- Non-root UID 10001, read-only root fs, all capabilities dropped.
+- `job.extraArgs` supports `--fail-on-pending` (opt-in hard gate).
+- Default image `ghcr.io/nkwenti-severian-ndongtsop/netstate:<appVersion>` —
+  **not published yet**; must be built/pushed before cluster testing.
+
+Validate:
+```sh
+helm lint charts/netstate
+helm template netstate charts/netstate --namespace netstate
+```
+
+---
+
+## 5. Verified facts about the real NetBird API (from live testing)
 
 - Auth header `Authorization: Token <token>` works (also `Bearer`).
 - Base URL `https://api.netbird.io`.
@@ -76,87 +108,41 @@ These are staged/new but **not committed**:
 
 ---
 
-## 5. The approved deployment design (build this next)
-
-Full detail: **`docs/argocd-deployment-design.md`**. Summary:
-
-**Architecture: ArgoCD Sync-Hook Job (event-driven, NOT a CronJob).**
-- The netstate config (`server.yaml`) lives in a **single git repo** that an
-  **ArgoCD Application** watches.
-- The config is a **ConfigMap**; a **Sync-hook Job** runs `netstate apply`
-  every time ArgoCD syncs (i.e. when the config changes).
-- **Trigger: polling** (ArgoCD default ~3 min). **State: PVC** for the ledger.
-- **Operator: later** (follow-up). **No Helm chart** for the runtime — plain
-  manifests in a single repo.
-
-**Deliverable to build:**
-1. Plain K8s manifests: `netstate-config.yaml` (ConfigMap with `server.yaml` +
-   `netstate.config.json`), `reconcile-job.yaml` (Sync-hook Job), Secret,
-   PVC, and an `Application.yaml` (ArgoCD). Use `sync-wave` so the ConfigMap
-   applies before the hook Job.
-2. **Discord notification feature** in netstate (see §6).
-
----
-
-## 6. Next feature to build: Discord notification
-
-When netstate detects a **new** pending manual change (in `review` mode), post
-a message to a **Discord webhook**. Discord only for now.
-
-- Add to tool config (`netstate.config.json`):
-  ```json
-  {
-    "manualChanges": { "mode": "review" },
-    "notifications": { "discord": { "webhookUrl": "..." } }
-  }
-  ```
-- Also support `NETSTATE_DISCORD_WEBHOOK` env var (preferred; never commit the
-  URL).
-- Notify only on **new** pending changes (not every run) to avoid spam.
-- Message: resource kind/name, what changed, how to review.
-- **Test against the user's personal Discord server** (they will provide a
-  webhook URL).
-- `--fail-on-pending` stays an optional flag (not the default).
-
----
-
-## 7. How to verify your work
+## 6. How to verify your work
 
 ```sh
 ./scripts/ci-check.sh            # mirrors CI: fmt, clippy, test, e2e, audit
-cargo test                       # 158 tests
+cargo test                       # 172 tests
 cargo clippy --all-targets --all-features
 cargo fmt -- --check
+helm lint charts/netstate
+helm template netstate charts/netstate --namespace netstate
 ```
 
 Real-API testing (user's personal NetBird cloud token):
 `NETBIRD_API_TOKEN=<token>` — use `netstate ping` first, then `plan` (read-only)
 before any `apply`. Always clean up any temp resources you create.
 
----
-
-## 8. Key files map
-
-| File | Purpose |
-|---|---|
-| `src/api/transport.rs`, `src/api/errors.rs` | API client + typed errors |
-| `src/engine/scan.rs`, `src/engine/diff.rs` | Reconciliation brain |
-| `src/resources/names.rs` | Name validation (non-empty only) |
-| `src/cli/commands.rs`, `src/cli/args.rs` | CLI commands (incl. `ping`) |
-| `src/logging.rs` | `RUST_LOG` levels |
-| `Dockerfile` | 7.9MB scratch image |
-| `scripts/ci-check.sh` | Local CI mirror |
-| `docs/argocd-deployment-design.md` | Approved deployment design |
-| `docs/NEXT_SESSION.md` | This handoff |
+> **Toolchain note:** this Linux environment has no system Rust/C toolchain.
+> A user-local toolchain was installed via `rustup` (`~/.cargo`) and a
+> user-local GCC via extracted debs (`~/toolchain`); `helm` is in `~/.local/bin`.
+> Source `~/toolchain-env.sh` before any cargo/helm/gcc command.
 
 ---
 
-## 9. Immediate next steps (in order)
+## 7. Immediate next steps (in order)
 
-1. Commit the rustls + Dockerfile + `.dockerignore` work; **delete `charts/`**.
-2. Build the **Discord notification** feature in netstate (config + env var +
-   notify-on-new-pending + tests).
-3. Build the **ArgoCD plain manifests** (ConfigMap, Sync-hook Job, Secret, PVC,
-   Application) per the design doc.
-4. Test Discord against the user's personal server; validate manifests with
-   `kubectl`/ArgoCD once the user provides VM/cluster access.
+1. **Test on the user's local cluster** (user provides cluster/ArgoCD access
+   and a NetBird token / Discord webhook):
+   - Build + push the image (`ghcr.io/nkwenti-severian-ndongtsop/netstate`) or
+     point the chart at a local registry.
+   - Stand up the ArgoCD **repo-monitoring** flow; `helm install netstate
+     charts/netstate` with a real `secret.netbirdToken`.
+   - Confirm the Sync-hook Job reconciles and the PVC persists `state.json`;
+     confirm a Discord notification arrives exactly once per new pending change.
+2. **Push** the completed work (currently uncommitted) once tests pass.
+3. **Release pipeline**: GHCR image build/push + Helm chart package/publish +
+   GitHub Releases.
+4. **Final documentation** pass with NetBird/NetState-style colors.
+
+See `docs/TODO.md` for the full living work list.

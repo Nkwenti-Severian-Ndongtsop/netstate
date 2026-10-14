@@ -1,0 +1,43 @@
+NetState is installed as an ArgoCD Sync-hook Job: every time ArgoCD syncs this
+release, the Job runs `netstate apply` against your NetBird organization.
+
+Declared state
+--------------
+The NetBird groups/peers/policies netstate reconciles are in the chart's
+`serverConfig` value. Edit it, commit, and sync to apply.
+
+Credentials
+-----------
+netstate needs a NetBird API token. Set it (never commit a real value):
+
+  helm upgrade --install netstate charts/netstate \
+    --set secret.netbirdToken='<your-token>' \
+    --set secret.discordWebhook='<webhook-url>'   # optional
+
+or reference an existing Secret:
+
+  helm upgrade --install netstate charts/netstate \
+    --set existingSecret.name='my-netstate-secret'
+
+Existing Secret keys: `token` (NetBird token) and `discord-webhook` (optional
+Discord webhook URL). Override with `existingSecret.tokenKey` /
+`existingSecret.discordWebhookKey`.
+
+Verifying
+---------
+  # Render the manifests without installing:
+  helm template netstate charts/netstate
+  # Apply / install:
+  helm install netstate charts/netstate
+  # See what the reconcile Job did (it is auto-deleted on success):
+  kubectl -n {{ .Release.Namespace }} get jobs --selector app.kubernetes.io/instance=netstate
+
+Manual changes made outside server.yaml are staged as pending and announced on
+Discord. Review them by running the CLI in review mode:
+
+  netstate review --keep <name>   # adopt the manual change
+  netstate review --discard <name>  # revert to declared state
+
+To make a pending change fail the sync (hard CI gate) instead:
+
+  --set job.extraArgs[0]='--fail-on-pending'

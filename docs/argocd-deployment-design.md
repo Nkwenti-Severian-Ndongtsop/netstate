@@ -9,6 +9,10 @@
 > the config, and it is fast and near-realtime because it rides on ArgoCD's
 > existing change detection.
 
+> **Revision (2026-10-13):** the packaging decision in §10 was reversed — the
+> runtime is now shipped as a **Helm chart** (`charts/netstate`), not plain
+> manifests. See [ADR 0004](adr/0004-ship-runtime-as-helm-chart.md).
+
 ---
 
 ## 1. Requirements

@@ -1,0 +1,95 @@
+{{- /*
+The reconciliation workload: an ArgoCD Sync-hook Job that runs `netstate apply`
+on every sync (ADR 0001). It is idempotent and fast, so running on every sync
+is safe. Manual changes are surfaced via the Discord webhook (ADR 0003), not by
+failing the sync — unless the user opts into `--fail-on-pending`.
+*/ -}}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ include "netstate.fullname" . }}-reconcile
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "netstate.labels" . | nindent 4 }}
+  annotations:
+    # ArgoCD Sync hook: runs on every sync, deleted once it succeeds.
+    argocd.argoproj.io/hook: Sync
+    argocd.argoproj.io/hook-delete-policy: HookSucceeded
+    # Runs after the ConfigMap/Secret/PVC (sync-wave 0) are in place.
+    argocd.argoproj.io/sync-wave: "1"
+    {{- with .Values.job.annotations }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+spec:
+  backoffLimit: {{ .Values.job.backoffLimit }}
+  {{- with .Values.job.ttlSecondsAfterFinished }}
+  ttlSecondsAfterFinished: {{ . }}
+  {{- end }}
+  template:
+    metadata:
+      labels:
+        {{- include "netstate.selectorLabels" . | nindent 8 }}
+    spec:
+      restartPolicy: Never
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- if .Values.serviceAccount.create }}
+      serviceAccountName: {{ include "netstate.serviceAccountName" . }}
+      {{- end }}
+      securityContext:
+        {{- toYaml .Values.securityContext.pod | nindent 8 }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: netstate
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          args:
+            - apply
+            - --json
+            {{- range .Values.job.extraArgs }}
+            - {{ . | quote }}
+            {{- end }}
+          env:
+            - name: NETBIRD_API_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "netstate.secretName" . }}
+                  key: {{ default "token" .Values.existingSecret.tokenKey }}
+                  optional: false
+            - name: NETSTATE_DISCORD_WEBHOOK
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "netstate.secretName" . }}
+                  key: {{ default "discord-webhook" .Values.existingSecret.discordWebhookKey }}
+                  # No alerting is fine — notifications are best-effort (ADR 0003).
+                  optional: true
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          securityContext:
+            {{- toYaml .Values.securityContext.container | nindent 12 }}
+          volumeMounts:
+            - name: config
+              mountPath: /config
+              readOnly: true
+            - name: state
+              mountPath: /state
+      volumes:
+        - name: config
+          configMap:
+            name: {{ include "netstate.fullname" . }}-config
+        - name: state
+          persistentVolumeClaim:
+            claimName: {{ include "netstate.pvcName" . }}

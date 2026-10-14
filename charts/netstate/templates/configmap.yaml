@@ -1,0 +1,20 @@
+{{- /*
+The declared NetBird state (server.yaml) and the tool configuration
+(netstate.config.json). This ConfigMap is the sync-wave-0 resource so it is
+applied before the Sync-hook Job that consumes it.
+*/ -}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "netstate.fullname" . }}-config
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "netstate.labels" . | nindent 4 }}
+  annotations:
+    # Applied before the hook Job (sync-wave 1) so the Job reads the new state.
+    argocd.argoproj.io/sync-wave: "0"
+data:
+  server.yaml: |
+{{ .Values.serverConfig | indent 4 }}
+  netstate.config.json: |
+{{ include "netstate.toolConfigJson" . | indent 4 }}

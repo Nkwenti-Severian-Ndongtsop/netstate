@@ -27,9 +27,28 @@ pub struct ToolConfig {
 
     #[serde(default)]
     pub netbird: NetbirdConfig,
+
+    /// Out-of-band notifications (currently Discord webhooks).
+    #[serde(default)]
+    pub notifications: NotificationsConfig,
 }
 
 impl ToolConfig {
+    /// Resolve the Discord webhook URL: the `NETSTATE_DISCORD_WEBHOOK` env
+    /// var first (preferred — never commit the URL), then the
+    /// `notifications.discord.webhookUrl` config value. Returns `None` when
+    /// neither is set, which disables Discord notifications entirely.
+    pub fn discord_webhook_url(&self) -> Option<String> {
+        match std::env::var("NETSTATE_DISCORD_WEBHOOK") {
+            Ok(v) if !v.trim().is_empty() => Some(v),
+            _ => self
+                .notifications
+                .discord
+                .as_ref()
+                .and_then(|d| d.webhook_url.clone()),
+        }
+    }
+
     /// How `review`/`apply`/`plan` should treat changes made outside the
     /// declared config file.
     pub fn manual_change_mode(&self) -> ManualChangeMode {
@@ -101,6 +120,24 @@ impl NetbirdConfig {
             .ok()
             .or_else(|| self.api_token.clone())
     }
+}
+
+/// Out-of-band notification channels.
+#[derive(Debug, Deserialize, Clone, Default)]
+pub struct NotificationsConfig {
+    /// Discord webhook notifications for newly-staged pending manual changes.
+    #[serde(default)]
+    pub discord: Option<DiscordConfig>,
+}
+
+#[derive(Debug, Deserialize, Clone)]
+pub struct DiscordConfig {
+    /// Discord webhook URL for pending-change notifications.
+    ///
+    /// Prefer the `NETSTATE_DISCORD_WEBHOOK` env var over committing this
+    /// value — the URL is a bearer secret.
+    #[serde(default, rename = "webhookUrl")]
+    pub webhook_url: Option<String>,
 }
 
 fn default_mode() -> String {

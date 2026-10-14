@@ -2,6 +2,7 @@ use std::fmt;
 
 use crate::api::errors::ApiError;
 use crate::config::errors::ConfigError;
+use crate::notify::NotifyError;
 use crate::resources::errors::ResourceError;
 
 /// Top-level error type for the netstate tool.
@@ -19,6 +20,9 @@ pub enum NetstateError {
 
     /// A NetBird API call failed.
     Api(ApiError),
+
+    /// An out-of-band notification (e.g. a Discord webhook) failed to send.
+    Notify(NotifyError),
 
     /// A general I/O error (file system, stdin, etc.).
     Io(std::io::Error),
@@ -38,6 +42,7 @@ impl fmt::Display for NetstateError {
             Self::Config(e) => write!(f, "{e}"),
             Self::Resource(e) => write!(f, "{e}"),
             Self::Api(e) => write!(f, "{e}"),
+            Self::Notify(e) => write!(f, "{e}"),
             Self::Io(e) => write!(
                 f,
                 "I/O error: {e}\n  \
@@ -64,6 +69,7 @@ impl std::error::Error for NetstateError {
             Self::Config(e) => Some(e),
             Self::Resource(e) => Some(e),
             Self::Api(e) => Some(e),
+            Self::Notify(e) => Some(e),
             Self::Io(e) => Some(e),
             Self::Internal(_) => None,
             Self::Unreconcilable(_) => None,
@@ -86,6 +92,12 @@ impl From<ResourceError> for NetstateError {
 impl From<ApiError> for NetstateError {
     fn from(e: ApiError) -> Self {
         Self::Api(e)
+    }
+}
+
+impl From<NotifyError> for NetstateError {
+    fn from(e: NotifyError) -> Self {
+        Self::Notify(e)
     }
 }
 

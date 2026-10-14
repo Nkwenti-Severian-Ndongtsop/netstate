@@ -10,4 +10,4 @@ pub use apply::{apply, ApplyReport, Change};
 pub use diff::ResourceStatus;
 pub use kinds::{KIND_GROUP, KIND_PEER, KIND_POLICY};
 pub use review::{list_pending, review};
-pub use scan::{display_members, scan, Scan};
+pub use scan::{display_members, scan, NewPending, Scan};

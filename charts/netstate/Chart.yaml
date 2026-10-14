@@ -1,0 +1,26 @@
+apiVersion: v2
+name: netstate
+description: >-
+  Declarative state reconciliation for NetBird, run as an ArgoCD Sync-hook Job.
+  Keeps NetBird groups, peer membership, and access policies in sync with
+  server.yaml checked into git, and surfaces manual dashboard changes for
+  review (Discord notification + state ledger).
+type: application
+version: 0.1.0
+appVersion: "0.1.0"
+kubeVersion: ">=1.21.0-0"
+keywords:
+  - netbird
+  - gitops
+  - reconciliation
+  - argo-cd
+home: https://github.com/Nkwenti-Severian-Ndongtsop/netstate
+sources:
+  - https://github.com/Nkwenti-Severian-Ndongtsop/netstate
+maintainers:
+  - name: Nkwenti Severian N.
+    email: nkwentiseverianndongtsop@gmail.com
+annotations:
+  artifacthub.io/changes: |
+    - kind: added
+      description: Initial chart: ConfigMap, Sync-hook Job, Secret, PVC, ServiceAccount

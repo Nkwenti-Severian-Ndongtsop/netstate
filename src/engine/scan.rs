@@ -24,6 +24,20 @@ pub struct Scan {
     pub peer_id_by_name: HashMap<String, String>,
     /// Live policy name → API id, for reconciling policies.
     pub policy_id_by_name: HashMap<String, String>,
+    /// Manual changes newly staged as `pending` by this analysis. Empty on a
+    /// re-run that discovers no fresh drift. Drives out-of-band notifications
+    /// so a given change alerts exactly once.
+    pub new_pending: Vec<NewPending>,
+}
+
+/// A manual change that was newly staged as `pending` during this analysis —
+/// the signal for an out-of-band (e.g. Discord) notification.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NewPending {
+    pub kind: &'static str,
+    pub name: String,
+    /// Human-readable description of the drift (mirrors the ledger history).
+    pub detail: String,
 }
 
 /// Analyze the live org against declared config and align the ledger.
@@ -57,6 +71,7 @@ pub async fn scan(
             group_id_by_name: HashMap::new(),
             peer_id_by_name: HashMap::new(),
             policy_id_by_name: HashMap::new(),
+            new_pending: Vec::new(),
         });
     }
 
@@ -190,20 +205,32 @@ pub async fn scan(
         statuses.extend(classify_policies(&server.policies, &live_policies, ledger));
     }
 
-    stage_ledger(server, &statuses, ledger);
+    let new_pending = stage_ledger(server, &statuses, ledger);
 
     Ok(Scan {
         statuses,
         group_id_by_name,
         peer_id_by_name,
         policy_id_by_name,
+        new_pending,
     })
 }
 
 /// Align ledger entries with the current classification without touching the
 /// live org. Records declared/applied hashes and stages pending decisions for
 /// unresolved manual changes.
-pub fn stage_ledger(server: &ServerConfig, statuses: &[ResourceStatus], ledger: &mut Ledger) {
+///
+/// Returns the manual changes that were *newly* staged as `pending` this run
+/// (a `manual_detected` history event was appended). A drift already staged
+/// and unresolved is left alone — it is not reported again, so a caller can
+/// notify exactly once per change.
+pub fn stage_ledger(
+    server: &ServerConfig,
+    statuses: &[ResourceStatus],
+    ledger: &mut Ledger,
+) -> Vec<NewPending> {
+    let mut new_pending: Vec<NewPending> = Vec::new();
+
     // Bookkeeping for declared resources: keep declared_hash fresh and record
     // applied state for resources confirmed in sync.
     for group in &server.groups {
@@ -254,13 +281,21 @@ pub fn stage_ledger(server: &ServerConfig, statuses: &[ResourceStatus], ledger: 
                 .is_some_and(|h| h.event == "manual_detected");
         entry.decision = Decision::Pending;
         if !already_pending {
+            let detail = status_description(status);
             entry.history.push(HistoryEvent {
                 at: now_epoch_secs(),
                 event: "manual_detected".to_string(),
-                detail: status_description(status),
+                detail: detail.clone(),
+            });
+            new_pending.push(NewPending {
+                kind: status.kind(),
+                name: status.name().to_string(),
+                detail,
             });
         }
     }
+
+    new_pending
 }
 
 fn is_in_sync(statuses: &[ResourceStatus], kind: &str, name: &str) -> bool {

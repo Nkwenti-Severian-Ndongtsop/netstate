@@ -1,0 +1,91 @@
+{
+  "$schema": "https://json-schema.org/draft-07/schema#",
+  "title": "netstate Helm values",
+  "type": "object",
+  "properties": {
+    "nameOverride": { "type": "string" },
+    "fullnameOverride": { "type": "string" },
+    "image": {
+      "type": "object",
+      "properties": {
+        "repository": { "type": "string" },
+        "tag": { "type": "string" },
+        "pullPolicy": { "type": "string", "enum": ["Always", "IfNotPresent", "Never"] }
+      }
+    },
+    "imagePullSecrets": { "type": "array", "items": { "type": "object" } },
+    "serverConfig": { "type": "string" },
+    "toolConfig": {
+      "type": "object",
+      "properties": {
+        "resources": { "type": "array", "items": { "type": "string" } },
+        "manualChanges": {
+          "type": "object",
+          "properties": {
+            "mode": { "type": "string", "enum": ["review", "reject"] }
+          }
+        },
+        "netbird": {
+          "type": "object",
+          "properties": {
+            "managementUrl": { "type": "string" }
+          }
+        },
+        "stateFile": { "type": "string" }
+      }
+    },
+    "existingSecret": {
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "tokenKey": { "type": "string" },
+        "discordWebhookKey": { "type": "string" }
+      }
+    },
+    "secret": {
+      "type": "object",
+      "properties": {
+        "netbirdToken": { "type": "string" },
+        "discordWebhook": { "type": "string" }
+      }
+    },
+    "persistence": {
+      "type": "object",
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "size": { "type": "string" },
+        "storageClass": { "type": "string" },
+        "accessMode": { "type": "string" },
+        "existingClaim": { "type": "string" }
+      }
+    },
+    "job": {
+      "type": "object",
+      "properties": {
+        "extraArgs": { "type": "array", "items": { "type": "string" } },
+        "backoffLimit": { "type": "integer" },
+        "ttlSecondsAfterFinished": { "type": "integer" },
+        "annotations": { "type": "object" }
+      }
+    },
+    "securityContext": {
+      "type": "object",
+      "properties": {
+        "pod": { "type": "object" },
+        "container": { "type": "object" }
+      }
+    },
+    "resources": { "type": "object" },
+    "serviceAccount": {
+      "type": "object",
+      "properties": {
+        "create": { "type": "boolean" },
+        "name": { "type": "string" },
+        "annotations": { "type": "object" }
+      }
+    },
+    "nodeSelector": { "type": "object" },
+    "tolerations": { "type": "array" },
+    "affinity": { "type": "object" }
+  }
+}

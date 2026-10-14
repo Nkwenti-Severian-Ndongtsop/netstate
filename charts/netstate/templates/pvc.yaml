@@ -1,0 +1,26 @@
+{{- /*
+PVC holding the state ledger (state.json) so decisions survive Job restarts
+(ADR 0002). Rendered only when persistence is enabled and no existing claim is
+given. The pod's fsGroup (10001) makes the volume writable by the container's
+non-root user.
+*/ -}}
+{{- if and .Values.persistence.enabled (not .Values.persistence.existingClaim) }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "netstate.pvcName" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "netstate.labels" . | nindent 4 }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+spec:
+  accessModes:
+    - {{ .Values.persistence.accessMode | quote }}
+  {{- with .Values.persistence.storageClass }}
+  storageClassName: {{ . | quote }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ .Values.persistence.size | quote }}
+{{- end }}

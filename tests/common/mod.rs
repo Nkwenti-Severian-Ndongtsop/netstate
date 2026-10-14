@@ -26,6 +26,7 @@ pub fn tool(mode: &str) -> ToolConfig {
         resources: vec![KIND_GROUP.to_string()],
         state_file: None,
         netbird: NetbirdConfig::default(),
+        notifications: Default::default(),
     }
 }
 
@@ -38,6 +39,7 @@ pub fn policy_tool(mode: &str) -> ToolConfig {
         resources: vec![KIND_POLICY.to_string()],
         state_file: None,
         netbird: NetbirdConfig::default(),
+        notifications: Default::default(),
     }
 }
 
@@ -50,6 +52,7 @@ pub fn synced_tool() -> ToolConfig {
         resources: vec![KIND_GROUP.to_string(), KIND_POLICY.to_string()],
         state_file: None,
         netbird: NetbirdConfig::default(),
+        notifications: Default::default(),
     }
 }
 

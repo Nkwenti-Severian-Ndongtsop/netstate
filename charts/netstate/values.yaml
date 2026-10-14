@@ -1,0 +1,128 @@
+# Default values for netstate.
+# This is a YAML-formatted file. Declare variables to be passed into templates.
+
+# Override the base name / fully-qualified name used in resource names.
+nameOverride: ""
+fullnameOverride: ""
+
+# The netstate container image.
+image:
+  repository: ghcr.io/nkwenti-severian-ndongtsop/netstate
+  # Tag of the image to use. Defaults to the chart's appVersion when empty.
+  tag: ""
+  pullPolicy: IfNotPresent
+# Pull secrets for a private image registry.
+imagePullSecrets: []
+
+# The declared NetBird state (server.yaml) — the GitOps source of truth.
+# Edit this block, commit, then sync; the reconcile Job applies it.
+serverConfig: |
+  groups:
+    - name: admins
+      peers: [alice, bob]
+    - name: all-hosts
+      peers: [alice, bob]
+  peers:
+    - name: alice
+    - name: bob
+  policies:
+    - name: allow-ssh
+      rules:
+        - name: ssh
+          action: accept
+          protocol: tcp
+          ports: ["22"]
+          sources: [admins]
+          destinations: [all-hosts]
+
+# Settings rendered into netstate.config.json.
+toolConfig:
+  # Which NetBird resource kinds to reconcile.
+  resources: ["group", "policy"]
+  manualChanges:
+    # "review" — stage manual changes as pending, alert via Discord (default).
+    # "reject" — auto-revert to the declared state without staging.
+    mode: review
+  netbird:
+    # Management API base URL. Empty = hosted API (https://api.netbird.io).
+    managementUrl: ""
+  stateFile: /state/state.json
+
+# Secrets. Prefer an existing Secret (recommended — tokens are never written
+# into git values). When existingSecret.name is set the chart references it
+# instead of creating one.
+existingSecret:
+  # Name of an existing Secret holding the NetBird token (and optionally the
+  # Discord webhook URL). Leave empty to have the chart create the Secret from
+  # the `secret` values below.
+  name: ""
+  # Keys inside the existing Secret.
+  tokenKey: token
+  discordWebhookKey: discord-webhook
+
+# Used only when existingSecret.name is empty. The chart writes these into a
+# Secret as stringData — never commit real values here.
+secret:
+  # NetBird API token (required to reconcile).
+  netbirdToken: ""
+  # Discord webhook URL for pending-change notifications (optional).
+  discordWebhook: ""
+
+# State ledger persistence (ADR 0002: the ledger lives on a PVC).
+persistence:
+  enabled: true
+  size: 1Gi
+  storageClass: ""
+  accessMode: ReadWriteOnce
+  # Use an existing PVC instead of creating one.
+  existingClaim: ""
+
+# Sync-hook Job behavior.
+job:
+  # Extra args passed to `netstate` after "apply --json".
+  # Uncomment to fail the sync while any manual change is pending:
+  #   extraArgs: ["--fail-on-pending"]
+  extraArgs: []
+  backoffLimit: 2
+  # Auto-delete finished Jobs after this many seconds (0 = keep forever).
+  ttlSecondsAfterFinished: 300
+  # Additional annotations for the Job (e.g. ArgoCD notification config).
+  annotations: {}
+
+# Pod / container security (the image already runs as UID 10001).
+securityContext:
+  pod:
+    runAsUser: 10001
+    runAsGroup: 10001
+    runAsNonRoot: true
+    # Group that owns the PVC-backed state dir, so UID 10001 can write it.
+    fsGroup: 10001
+    seccompProfile:
+      type: RuntimeDefault
+  container:
+    readOnlyRootFilesystem: true
+    allowPrivilegeEscalation: false
+    capabilities:
+      drop: ["ALL"]
+
+# Resource requests/limits for the reconcile Job pod.
+resources:
+  requests:
+    cpu: 50m
+    memory: 32Mi
+  limits:
+    cpu: 500m
+    memory: 128Mi
+
+# ServiceAccount for the Job. No cluster permissions are needed to call the
+# NetBird API, so this is off by default; enable it for git write-back or a
+# workload identity.
+serviceAccount:
+  create: false
+  name: ""
+  annotations: {}
+
+# Pod scheduling.
+nodeSelector: {}
+tolerations: []
+affinity: {}

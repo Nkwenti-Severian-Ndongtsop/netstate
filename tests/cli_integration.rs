@@ -226,3 +226,74 @@ async fn review_lists_pending_then_resolves() {
     assert_eq!(code, 0);
     assert!(stdout.contains("1 resolved"), "stdout: {stdout}");
 }
+
+/// Tool config with a Discord webhook pointing at a (mock) server.
+fn tool_config_with_webhook(uri: &str, webhook: &str) -> String {
+    serde_json::to_string(&json!({
+        "manualChanges": { "mode": "review" },
+        "resources": ["group", "policy"],
+        "stateFile": "state.json",
+        "netbird": { "managementUrl": uri, "apiToken": "test-token" },
+        "notifications": { "discord": { "webhookUrl": webhook } }
+    }))
+    .unwrap()
+}
+
+#[tokio::test]
+async fn apply_notifies_discord_once_on_new_pending_change() {
+    let netbird = MockServer::start().await;
+    mock_org_with_rogue_group(&netbird).await;
+
+    // A mock Discord webhook: any POST succeeds with 204.
+    let discord_server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .respond_with(ResponseTemplate::new(204))
+        .mount(&discord_server)
+        .await;
+
+    let dir = tempfile::tempdir().unwrap();
+    write(
+        dir.path(),
+        "netstate.config.json",
+        &tool_config_with_webhook(&netbird.uri(), &discord_server.uri()),
+    );
+    write(dir.path(), "server.yaml", empty_server_yaml());
+
+    // First apply stages the manual-new group as pending → notification.
+    let (stdout, _stderr, code) = run(&["apply", "--json"], dir.path());
+    assert_eq!(code, 0, "stderr: {_stderr}");
+    let doc: serde_json::Value = serde_json::from_str(&stdout).expect("stdout is valid JSON");
+    assert_eq!(doc["summary"]["pending"], 1);
+
+    let received = discord_server.received_requests().await.unwrap();
+    assert_eq!(
+        received.len(),
+        1,
+        "one notification for the new pending change"
+    );
+    let body: serde_json::Value = serde_json::from_slice(&received[0].body).unwrap();
+    let content = body["content"].as_str().unwrap_or_default();
+    assert!(content.contains("new manual change"), "content: {content}");
+    assert!(content.contains("rogue"), "content: {content}");
+
+    // Second apply: same drift, still pending → no duplicate notification.
+    let (_, _, code) = run(&["apply", "--json"], dir.path());
+    assert_eq!(code, 0);
+    let received = discord_server.received_requests().await.unwrap();
+    assert_eq!(
+        received.len(),
+        1,
+        "no spam on re-runs of the same pending change"
+    );
+}
+
+#[tokio::test]
+async fn apply_without_webhook_skips_notification() {
+    let netbird = MockServer::start().await;
+    mock_org_with_rogue_group(&netbird).await;
+
+    // The default tool config has no Discord webhook.
+    let dir = setup(&netbird.uri());
+    let (_, _, code) = run(&["apply", "--json"], dir.path());
+    assert_eq!(code, 0);
+}
