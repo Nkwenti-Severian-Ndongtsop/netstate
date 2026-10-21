@@ -6,8 +6,8 @@ description: >-
   server.yaml checked into git, and surfaces manual dashboard changes for
   review (Discord notification + state ledger).
 type: application
-version: 0.1.0
-appVersion: "0.1.0"
+version: 0.1.1
+appVersion: "0.1.1"
 kubeVersion: ">=1.21.0-0"
 keywords:
   - netbird
