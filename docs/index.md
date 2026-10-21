@@ -70,6 +70,7 @@ docker build -t ghcr.io/nkwenti-severian-ndongtsop/netstate:0.1.0 .
 | Write `server.yaml` / `netstate.config.json` | [Config reference](config-reference.md) |
 | Look up a command, flag, or exit code | [CLI reference](cli-reference.md) |
 | Run it on Kubernetes with Helm | [Kubernetes & Helm](kubernetes.md) |
+| Publish an image + chart release | [Releasing](releasing.md) |
 | Get Discord alerts for manual changes | [Notifications](notifications.md) |
 | Understand the engine internals | [Architecture](architecture.md) |
 | See the deployment decisions | [ADRs](adr/README.md) |

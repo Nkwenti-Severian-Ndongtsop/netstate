@@ -83,6 +83,7 @@ nav:
   - Deployment:
       - Kubernetes & Helm: kubernetes.md
       - Notifications: notifications.md
+      - Releasing: releasing.md
       - ArgoCD design: argocd-deployment-design.md
       - Minimum resources: kubernetes-minimum-resources.md
   - Architecture: architecture.md
@@ -95,3 +96,4 @@ nav:
       - "0003 · Discord notifications": adr/0003-discord-webhook-notifications.md
       - "0004 · Helm chart": adr/0004-ship-runtime-as-helm-chart.md
       - "0005 · Polling first": adr/0005-sync-trigger-polling-first.md
+      - "0006 · Release pipeline": adr/0006-release-pipeline-ghcr.md

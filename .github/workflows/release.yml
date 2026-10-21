@@ -1,0 +1,150 @@
+name: Release
+
+# Cut a release by pushing a semver tag, e.g.:
+#   git tag v0.1.0 && git push origin v0.1.0
+# Or run the workflow manually with a version.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Release version (e.g. 0.1.0)"
+        required: true
+
+permissions:
+  contents: write   # GitHub Release
+  packages: write   # GHCR (image + chart)
+
+env:
+  REGISTRY: ghcr.io
+
+jobs:
+  # Resolve the version and lowercase GHCR paths once, so every job agrees.
+  version:
+    name: Resolve version
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      tag: ${{ steps.v.outputs.tag }}
+      owner: ${{ steps.v.outputs.owner }}
+      repo: ${{ steps.v.outputs.repo }}
+    steps:
+      - id: v
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            VERSION="${{ inputs.version }}"
+            TAG="v${VERSION}"
+          else
+            TAG="${GITHUB_REF_NAME}"
+            VERSION="${TAG#v}"
+          fi
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "owner=$(echo '${{ github.repository_owner }}' | tr '[:upper:]' '[:lower:]')" >> "$GITHUB_OUTPUT"
+          echo "repo=$(echo '${{ github.repository }}' | tr '[:upper:]' '[:lower:]')" >> "$GITHUB_OUTPUT"
+
+  image:
+    name: Build & push image
+    runs-on: ubuntu-latest
+    needs: version
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.REGISTRY }}/${{ needs.version.outputs.repo }}
+          # Immutable, one tag per release. Never reuse a version tag.
+          tags: |
+            type=raw,value=${{ needs.version.outputs.version }}
+          labels: |
+            org.opencontainers.image.title=netstate
+            org.opencontainers.image.description=Declarative state reconciliation for NetBird
+
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  chart:
+    name: Package & push Helm chart
+    runs-on: ubuntu-latest
+    needs: version
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: azure/setup-helm@v4
+        with:
+          version: v3.16.4
+
+      - name: Lint chart
+        run: helm lint charts/netstate
+
+      - name: Login to GHCR
+        run: |
+          echo "${{ secrets.GITHUB_TOKEN }}" \
+            | helm registry login "${{ env.REGISTRY }}" \
+                --username "${{ github.actor }}" --password-stdin
+
+      - name: Package chart
+        run: |
+          mkdir -p dist
+          helm package charts/netstate \
+            --version "${{ needs.version.outputs.version }}" \
+            --app-version "${{ needs.version.outputs.version }}" \
+            --destination dist
+
+      - name: Push chart to GHCR (OCI)
+        run: |
+          helm push dist/netstate-*.tgz \
+            "oci://${{ env.REGISTRY }}/${{ needs.version.outputs.owner }}/charts"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: helm-chart
+          path: dist/*.tgz
+
+  release:
+    name: Create GitHub Release
+    runs-on: ubuntu-latest
+    needs: [version, image, chart]
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: helm-chart
+          path: dist
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ needs.version.outputs.tag }}
+          name: NetState ${{ needs.version.outputs.version }}
+          generate_release_notes: true
+          files: dist/*.tgz
+          body: |
+            ## Container image
+
+            ```
+            ghcr.io/${{ needs.version.outputs.repo }}:${{ needs.version.outputs.version }}
+            ```
+
+            ## Helm chart
+
+            ```sh
+            helm install netstate \
+              oci://ghcr.io/${{ needs.version.outputs.owner }}/charts/netstate \
+              --version ${{ needs.version.outputs.version }} \
+              --namespace netstate --create-namespace
+            ```

@@ -37,14 +37,15 @@ are recorded in [ADRs](adr/README.md).
 ## Next (in order)
 
 1. **Release flow and pipeline.**
-   - GitHub Actions to build + push the **Docker image** to GHCR on tag/release.
-   - GitHub Actions to **package + publish the Helm chart** (GH Pages index or
-     OCI) on release.
-   - **GitHub Releases** wiring: changelog, image + chart versioned together.
-   - Use **immutable image tags** (unique per release) so `pullPolicy:
-     IfNotPresent` is safe — or `Always` while iterating on a fixed tag
-     (stale-image lesson, min-resources doc §7).
-   - (Consider an ADR for the release pipeline and chart repository choice.)
+   - [x] GitHub Actions to build + push the **Docker image** to GHCR on tag/release.
+   - [x] GitHub Actions to **package + publish the Helm chart** (OCI) on release.
+   - [x] **GitHub Releases** wiring: changelog, image + chart versioned together.
+   - [x] Use **immutable image tags** (unique per release) so `pullPolicy:
+         IfNotPresent` is safe — or `Always` while iterating on a fixed tag
+         (stale-image lesson, min-resources doc §7).
+   - [x] Recorded as [ADR 0006](adr/0006-release-pipeline-ghcr.md).
+   - [ ] Verify with the first real tag (`v0.1.0`) and make the GHCR packages
+         public.
 
 2. **Test the ArgoCD repo-monitoring flow** (user's local cluster).
    - The chart + reconcile were tested directly via Helm; next is wiring the

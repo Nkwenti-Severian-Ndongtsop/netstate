@@ -84,6 +84,20 @@ fully static binary, and the runtime stage is `scratch` (7.93 MB total).
 
 ## Install
 
+!!! tip "Published releases"
+    Once a release is tagged, install the chart straight from GHCR (see
+    [Releasing](releasing.md)):
+
+    ```sh
+    helm upgrade --install netstate \
+      oci://ghcr.io/nkwenti-severian-ndongtsop/charts/netstate \
+      --version 0.1.0 \
+      --namespace netstate --create-namespace \
+      --set existingSecret.name=netstate-secrets
+    ```
+
+    The steps below use the local `charts/netstate` checkout.
+
 ### 1. Create the Secret (recommended)
 
 Keep tokens out of `values.yaml` and shell history:

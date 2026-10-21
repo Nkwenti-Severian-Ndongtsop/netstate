@@ -16,6 +16,7 @@ superseded, a new ADR supersedes it and the old one is marked "Superseded".
 | [0003](0003-discord-webhook-notifications.md) | Alert on new pending manual changes via a Discord webhook | Accepted |
 | [0004](0004-ship-runtime-as-helm-chart.md) | Ship the runtime as a Helm chart (revised: originally plain manifests) | Accepted |
 | [0005](0005-sync-trigger-polling-first.md) | Trigger syncs by polling first; add Git webhooks later for near-realtime | Accepted |
+| [0006](0006-release-pipeline-ghcr.md) | Publish the image and Helm chart to GHCR on a version tag | Accepted |
 
 ## How to read these
 
