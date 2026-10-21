@@ -17,7 +17,7 @@ image:
 # Pull secrets for a private image registry.
 imagePullSecrets: []
 
-# The declared NetBird state (server.yaml) — the GitOps source of truth.
+# The declared NetBird state (server.yaml), the GitOps source of truth.
 # Edit this block, commit, then sync; the reconcile Job applies it.
 serverConfig: |
   groups:
@@ -43,15 +43,15 @@ toolConfig:
   # Which NetBird resource kinds to reconcile.
   resources: ["group", "policy"]
   manualChanges:
-    # "review" — stage manual changes as pending, alert via Discord (default).
-    # "reject" — auto-revert to the declared state without staging.
+    # "review", stage manual changes as pending, alert via Discord (default).
+    # "reject", auto-revert to the declared state without staging.
     mode: review
   netbird:
     # Management API base URL. Empty = hosted API (https://api.netbird.io).
     managementUrl: ""
   stateFile: /state/state.json
 
-# Secrets. Prefer an existing Secret (recommended — tokens are never written
+# Secrets. Prefer an existing Secret (recommended, tokens are never written
 # into git values). When existingSecret.name is set the chart references it
 # instead of creating one.
 existingSecret:
@@ -64,7 +64,7 @@ existingSecret:
   discordWebhookKey: discord-webhook
 
 # Used only when existingSecret.name is empty. The chart writes these into a
-# Secret as stringData — never commit real values here.
+# Secret as stringData, never commit real values here.
 secret:
   # NetBird API token (required to reconcile).
   netbirdToken: ""

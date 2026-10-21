@@ -1,0 +1,94 @@
+# Resource reference
+
+NetState manages three kinds of NetBird resources. This section is the complete
+YAML reference for each one.
+
+| Resource | Managed | Declared under | Purpose |
+| --- | --- | --- | --- |
+| Group | Yes | `groups:` | A named collection of peers. |
+| Peer | No, read-only | `peers:` | A device enrolled in NetBird. |
+| Policy | Yes | `policies:` | A firewall rule set that references groups. |
+
+## Dependency order
+
+```mermaid
+flowchart LR
+    P["peers"] --> G["groups"]
+    G --> R["policies"]
+```
+
+- A group can only reference peers that are declared under `peers:`.
+- A policy can only reference groups that are declared under `groups:`.
+- NetState validates the whole graph before it calls the NetBird API.
+
+## How to read these pages
+
+Every resource page has the same shape:
+
+1. A complete example with all fields.
+2. A field table with type, required or optional, default, and meaning.
+3. Detailed notes for each field.
+4. Validation rules.
+5. Drift behavior, meaning what happens when someone changes it in the
+   dashboard.
+6. Common mistakes and CLI examples.
+
+<span class="ns-pill ns-pill--required">required</span> means the field must be
+present. <span class="ns-pill ns-pill--optional">optional</span> means you can
+omit it and NetState will use the default.
+
+## Names
+
+Every resource has a `name`:
+
+- It must be non-empty.
+- Any non-empty string is accepted, including spaces, symbols, unicode, and
+  slashes. This matches NetBird's own rule.
+- Names must be unique within their kind.
+- Names are how NetState matches declared resources to live ones, so changing a
+  name is the same as deleting one resource and creating another.
+
+## A complete file
+
+```yaml
+groups:
+  - name: admins
+    description: Administrators
+    peers:
+      - alice
+      - bob
+
+  - name: prod-servers
+    description: Production fleet
+    peers:
+      - web-01
+      - web-02
+
+peers:
+  - name: alice
+    description: Alice's laptop
+  - name: bob
+    description: Bob's laptop
+  - name: web-01
+    description: Production web node 1
+  - name: web-02
+    description: Production web node 2
+
+policies:
+  - name: allow-ssh
+    description: SSH from admins to production
+    enabled: true
+    rules:
+      - name: ssh
+        action: accept
+        protocol: tcp
+        ports: ["22"]
+        sources: [admins]
+        destinations: [prod-servers]
+```
+
+## Pages
+
+- [Groups](groups.md): fields, membership, and examples.
+- [Peers](peers.md): read-only peers and duplicate-name handling.
+- [Policies](policies.md): policies, rules, protocols, ports, and examples.

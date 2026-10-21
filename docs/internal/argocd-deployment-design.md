@@ -1,24 +1,24 @@
-# NetState Kubernetes Deployment — Design (ArgoCD, event-driven)
+# NetState Kubernetes Deployment, Design (ArgoCD, event-driven)
 
-> **Status: DESIGN — for review. Not implemented, not committed.**
+> **Status: DESIGN, for review. Not implemented, not committed.**
 >
 > This document replaces the earlier CronJob idea. A CronJob is the wrong
 > solution for this problem: it reconciles on a fixed schedule regardless of
 > whether anything changed, and it can never be "near-realtime." This design
-> makes netstate **event-driven** — reconciliation is triggered by a change to
+> makes netstate **event-driven**, reconciliation is triggered by a change to
 > the config, and it is fast and near-realtime because it rides on ArgoCD's
 > existing change detection.
 
-> **Revision (2026-10-13):** the packaging decision in §10 was reversed — the
+> **Revision (2026-10-13):** the packaging decision in §10 was reversed, the
 > runtime is now shipped as a **Helm chart** (`charts/netstate`), not plain
-> manifests. See [ADR 0004](adr/0004-ship-runtime-as-helm-chart.md).
+> manifests. See [ADR 0004](../../adr/0004-ship-runtime-as-helm-chart.md).
 
 ---
 
 ## 1. Requirements
 
 1. **Event-driven, not scheduled.** Reconciliation runs when the netstate
-   config changes — not on a timer.
+   config changes, not on a timer.
 2. **Near-realtime.** Config change → reconcile should be seconds, not minutes.
 3. **ArgoCD-native.** ArgoCD is the recommended GitOps tool; we leverage it
    rather than fighting it.
@@ -39,7 +39,7 @@
 | "Near-realtime" | No | Yes |
 | Drift detection | Only at the tick | On every config change |
 
-A CronJob also can't react to a config change *immediately* — it waits for the
+A CronJob also can't react to a config change *immediately*, it waits for the
 next tick. ArgoCD already watches the repo; we should use that signal.
 
 ---
@@ -48,7 +48,7 @@ next tick. ArgoCD already watches the repo; we should use that signal.
 
 The core idea: **the netstate config lives in a git repo that an ArgoCD
 Application manages. The config is a ConfigMap. A Sync-hook Job runs
-`netstate apply` every time ArgoCD syncs — i.e. every time the config
+`netstate apply` every time ArgoCD syncs, i.e. every time the config
 changes.**
 
 ```mermaid
@@ -86,7 +86,7 @@ flowchart LR
 1. A developer edits `server.yaml` (groups/peers/policies) in the config repo
    and opens a PR.
 2. The PR is reviewed and merged to `main`.
-3. **ArgoCD detects the change** — near-instantly via a GitHub/GitLab webhook,
+3. **ArgoCD detects the change**, near-instantly via a GitHub/GitLab webhook,
    or within ~3 minutes via polling.
 4. ArgoCD **syncs** the Application:
    - updates the `netstate-config` ConfigMap,
@@ -108,7 +108,7 @@ netstate/                     # ArgoCD Application path
 
 ### 3.3 Key manifests (sketch)
 
-**ConfigMap** — the declared NetBird state:
+**ConfigMap**, the declared NetBird state:
 
 ```yaml
 apiVersion: v1
@@ -140,7 +140,7 @@ data:
     }
 ```
 
-**Sync-hook Job** — runs reconciliation on every sync:
+**Sync-hook Job**, runs reconciliation on every sync:
 
 ```yaml
 apiVersion: batch/v1
@@ -213,17 +213,17 @@ stages a `pending` decision in the ledger instead of overwriting it.
 - To resolve, run a one-off review Job:
 
   ```sh
-  kubectl create job --from=cronjob/... netstate-review   # (no cronjob — see below)
+  kubectl create job --from=cronjob/... netstate-review   # (no cronjob, see below)
   kubectl exec -it <pod> -- netstate review --keep <name>
   ```
 
   Because there is no CronJob, the review is triggered manually or via a
   separate `review` Job manifest (a `Sync` hook that runs `netstate review`
-  is not appropriate — review is a human decision, not an automated sync step).
+  is not appropriate, review is a human decision, not an automated sync step).
 
 > **Open question (see §9):** should `--fail-on-pending` be the default? It
 > makes the app "red" until a human reviews, which is the point of surfacing
-> manual changes — but it also means a pending change blocks all future syncs
+> manual changes, but it also means a pending change blocks all future syncs
 > of the app. We can make this a configurable flag.
 
 ---
@@ -240,7 +240,7 @@ across runs.
 
 **Recommendation: PVC for v1.0.0.** git-write-back is possible but requires
 excluding the ledger path from the ArgoCD Application (e.g. a separate
-directory or `.argocd-ignore`) to avoid a feedback loop — worth a follow-up,
+directory or `.argocd-ignore`) to avoid a feedback loop, worth a follow-up,
 not v1.0.0.
 
 ---
@@ -292,7 +292,7 @@ detection beyond config changes.
   `--json` for a structured document. `RUST_LOG`
   controls verbosity (`debug`/`trace` for diagnosis).
 - **Sync status**: ArgoCD surfaces sync success/failure in the UI and via
-  notifications (Slack/webhook) — the `--fail-on-pending` failure is visible
+  notifications (Slack/webhook), the `--fail-on-pending` failure is visible
   here.
 - **Metrics**: (future) a Prometheus counter of reconcile runs/outcomes.
 
@@ -315,7 +315,7 @@ realtime" requirement.
 | 2 | State: PVC or git-write-back? | **PVC** for v1.0.0. |
 | 3 | Webhook or polling? | **Polling** (ArgoCD default ~3 min). |
 | 4 | Operator now or later? | **Later.** Sync-hook Job for v1.0.0. |
-| 5 | Config repo location / Helm? | **Single repo (A), plain manifests, no Helm chart** — see §10. |
+| 5 | Config repo location / Helm? | **Single repo (A), plain manifests, no Helm chart**, see §10. |
 
 ### 9.1 Discord notification (new netstate feature)
 
@@ -339,7 +339,7 @@ replaces "fail the sync" as the default.
   staged as `pending`, post a concise message (resource kind/name, what
   changed, and how to review). Only notify on **new** pending changes, not on
   every run (avoid spam).
-- The webhook URL is a secret — read from the tool config or an env var
+- The webhook URL is a secret, read from the tool config or an env var
   (`NETSTATE_DISCORD_WEBHOOK`), never committed.
 - **To be tested against the user's personal Discord server.**
 

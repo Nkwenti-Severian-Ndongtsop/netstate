@@ -1,4 +1,4 @@
-# ADR 0005 — Trigger syncs by polling first; add Git webhooks later
+# ADR 0005: Trigger syncs by polling first; add Git webhooks later
 
 - **Status:** Accepted
 - **Date:** 2026-10-13
@@ -6,7 +6,7 @@
 ## Context
 
 Reconciliation runs as an ArgoCD Sync-hook Job (ADR 0001). ArgoCD decides
-*when* to sync. The requirement is "near-realtime" — config change → reconcile
+*when* to sync. The requirement is "near-realtime", config change → reconcile
 in seconds, not minutes.
 
 ArgoCD offers two mechanisms to detect repo changes:
@@ -22,7 +22,7 @@ Ship v1.0.0 with **polling** (the ArgoCD default, ~3 minutes) and configure a
 
 Polling is the default because it requires no extra infrastructure, no exposed
 ArgoCD endpoint, and no webhook secret management. A 3-minute worst-case
-latency is acceptable for reconciling declarative NetBird state — the system is
+latency is acceptable for reconciling declarative NetBird state, the system is
 correct under polling, just not realtime.
 
 ## Consequences

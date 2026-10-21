@@ -1,8 +1,8 @@
-# NetState — What Needs To Be Done
+# NetState, What Needs To Be Done
 
 This is the living work list. The authoritative design is
 [`argocd-deployment-design.md`](argocd-deployment-design.md) and the decisions
-are recorded in [ADRs](adr/README.md).
+are recorded in [ADRs](../../adr/README.md).
 
 ## Done
 
@@ -20,12 +20,12 @@ are recorded in [ADRs](adr/README.md).
       notify-once dedup via the ledger's `manual_detected` event). Logs confirm
       every run whether notifications are enabled/configured and when one is
       sent (channel-ready: Discord now, Slack later).
-- [x] ArgoCD deployment design approved and recorded as ADRs 0001–0005.
+- [x] ArgoCD deployment design approved and recorded as ADRs 0001-0005.
 - [x] **Helm chart** (`charts/netstate`) designed and validated: ConfigMap,
       Sync-hook Job, Secret, PVC, optional ServiceAccount; `RUST_LOG` default
       `info` so reconcile logs (incl. notification confirmations) are visible.
 - [x] **On-cluster test (local k3s, real NetBird + Discord): all green.** See
-      `docs/kubernetes-minimum-resources.md` §6 for the verified checklist and
+      `docs/deployment/performance.md` §6 for the verified checklist and
       benchmarks.
 - [x] **Dockerfile image verified on-cluster**: built `netstate:musl`
       (7.93 MB, musl + `scratch`), imported into k3s, and the Helm Job's pod
@@ -41,9 +41,9 @@ are recorded in [ADRs](adr/README.md).
    - [x] GitHub Actions to **package + publish the Helm chart** (OCI) on release.
    - [x] **GitHub Releases** wiring: changelog, image + chart versioned together.
    - [x] Use **immutable image tags** (unique per release) so `pullPolicy:
-         IfNotPresent` is safe — or `Always` while iterating on a fixed tag
+         IfNotPresent` is safe, or `Always` while iterating on a fixed tag
          (stale-image lesson, min-resources doc §7).
-   - [x] Recorded as [ADR 0006](adr/0006-release-pipeline-ghcr.md).
+   - [x] Recorded as [ADR 0006](../../adr/0006-release-pipeline-ghcr.md).
    - [ ] Verify with the first real tag (`v0.1.0`) and make the GHCR packages
          public.
 
@@ -77,5 +77,5 @@ helm template netstate charts/netstate   # render the manifests
 ```
 
 Real-API testing (user's personal NetBird cloud token):
-`NETBIRD_API_TOKEN=<token>` — use `netstate ping` first, then `plan` (read-only)
+`NETBIRD_API_TOKEN=<token>`, use `netstate ping` first, then `plan` (read-only)
 before any `apply`. Always clean up any temp resources you create.

@@ -1,93 +1,85 @@
-# NetState — Release Roadmap
+# Roadmap
 
-Each release is scoped to be independently useful and independently
-shippable — no release depends on unfinished work from a *later* release.
-Resource support grows in dependency order (Group → Peer → Policy), and
-diff/review/ledger capability is proven on the simplest resource (Group)
-before being extended.
+NetState is usable today. This page shows what has shipped, what comes next, and
+what is deliberately out of scope for now.
 
-## v0.1 — Foundation: parse, validate, apply Groups (no diff yet)
+## Current release
 
-Goal: prove the config format, the loader, and a basic apply path end to
-end, on the simplest possible resource.
+**v0.1.1** is the current release. It includes the TLS advisory fixes and the
+release pipeline.
 
-- Server config YAML loader (single file or directory)
-- Tool config JSON loader (`resources`, `manualChanges.mode`, `netbird`
-  endpoint)
-- `Group` resource: parse, validate, create/update via NetBird API
-- `netstate validate` and `netstate apply` commands
-- No diff engine yet — apply is one-directional (git → NetBird)
-- No state ledger yet
+## Shipped
 
-## v0.2 — Diff engine & ledger, still Group-only
+### Core
 
-Goal: introduce drift detection and the review workflow on a single,
-well-understood resource before generalizing it.
+- `validate`, `plan`, `apply`, `review`, `history`, and `ping` commands.
+- Groups, peer membership, and policies.
+- A review ledger that records manual changes and human decisions.
+- Dependency validation before any API call.
+- Idempotent apply with bounded concurrency.
+- Typed API errors for authentication, conflicts, validation, rate limits, and
+  missing resources.
+- Field-level diff summaries and JSON output.
 
-- State ledger (`state.json`): read/write, `lastAppliedHash` tracking
-- Diff engine: classify Groups as `in-sync` / `manual-new` /
-  `manual-modified` / `manual-deleted`
-- `netstate plan` command (read-only diff report)
-- `netstate review` command: resolve `pending` → `keep`/`discard` for
-  Groups
-- `manualChanges.mode: reject` enforced for Groups (auto-revert, no staging)
+### Safety and operations
 
-## v0.3 — Add Peer (group membership only)
+- `RUST_LOG` levels from `error` to `trace`.
+- `--json` output for CI.
+- `--fail-on-pending` as an optional CI gate.
+- A local CI mirror in `scripts/ci-check.sh`.
+- Unit, integration, CLI, and end-to-end tests.
 
-Goal: introduce the dependency graph, since Peer is the first resource that
-references another.
+### Distribution
 
-- Dependency Graph Resolver (`petgraph`): validates Peer → Group references
-  resolve before anything is applied
-- `Peer` resource: parse, validate, reconcile group membership only (no
-  peer creation — peer must already exist in NetBird)
-- Diff engine extended to Peer group-membership drift
-- Apply order enforced: Group before Peer
+- A static musl binary in a 7.93 MB `scratch` image.
+- A Helm chart with a Sync-hook Job, ConfigMap, Secret, PVC, optional
+  ServiceAccount, and hardened pod security.
+- Discord notifications for new pending manual changes, with deduplication.
+- A tag-driven release pipeline that publishes the image and chart to GHCR and
+  creates a GitHub Release.
+- This documentation site.
 
-## v0.4 — Add Policy, full dependency graph
+## Next
 
-Goal: complete the three-resource scope agreed for the initial full
-release.
+### 1. Documentation site deployment
 
-- `Policy` resource: source/destination groups, protocol/port rules,
-  enabled flag
-- Dependency graph extended: Policy → Group (and implicitly, Policy is
-  most meaningful once Peer group membership is populated)
-- Full apply order: Group → Peer → Policy
-- Diff/review/ledger support extended uniformly across all three resource
-  kinds
-- `manualChanges.mode` (`review` / `reject`) enforced globally, not just
-  per-resource-kind
+The MkDocs site builds on every change. Publishing to GitHub Pages needs either
+a public repository or a plan that supports Pages for private repositories. When
+that is available, set the `PAGES_ENABLED` repository variable to `true`.
 
-## v0.5 — Hardening
+### 2. ArgoCD repository monitoring
 
-Goal: make the tool trustworthy enough for real CI use before calling it
-v1.
+The chart has been tested directly with Helm. The next step is an ArgoCD
+Application that watches a config repository and drives the Sync-hook Job on
+every change.
 
-- Stronger validation errors (clear messages, fails before any API call)
-- `netstate history` command: query ledger history, including
-  bulk-listing all `origin: manual` resources currently `keep`-resolved
-- CI-friendly output (machine-readable `plan` output, non-zero exit codes
-  on pending manual changes if desired)
-- Idempotency and re-run safety testing (running `apply` twice produces no
-  spurious changes)
+### 3. Release pipeline polish
 
-## v1.0 — Full three-resource release
+- Multi-architecture images for `linux/amd64` and `linux/arm64`.
+- Image signing and SBOM attestation.
+- A changelog that is generated and reviewed with each release.
 
-Goal: the complete scope defined in this design process — Group, Peer
-(group membership), and Policy — fully declarative, diff-aware, with a
-reviewable manual-change ledger, running reliably in CI.
+## Later
 
-- Documentation: config schema reference, CLI reference, getting-started
-  guide
-- Distributed as a container image in addition to a bare binary
-- Considered stable enough for real teams to adopt
+- **Git write-back for the ledger.** Store `state.json` in git while excluding
+  it from ArgoCD syncs, so decisions are versioned without a sync loop.
+- **A Kubernetes operator.** Watch a custom resource and reconcile continuously,
+  instead of only on config changes.
+- **More notification channels.** Slack is the next likely channel.
+- **More resource kinds.** Routes, DNS and nameservers, setup keys, and posture
+  checks.
+- **Richer plan output.** A format designed for pull request comments.
 
-## Post-v1.0 (future, not yet scoped in detail)
+## Version history
 
-- Helm chart for Kubernetes-native scheduled reconciliation
-- Additional resource kinds: Routes, DNS/nameservers, setup keys, posture
-  checks
-- Optional Slack/webhook notification on newly-detected pending manual
-  changes
-- Richer `plan` output formatting for PR-comment-friendly display
+| Version | Highlights |
+| --- | --- |
+| `0.1.1` | TLS advisory fixes, release pipeline, documentation site. |
+| `0.1.0` | First public release: groups, peers, policies, ledger, Discord, Helm chart. |
+
+## How to help
+
+- Try the [getting started guide](getting-started.md) and report friction.
+- Open an issue with a clear reproduction and the `RUST_LOG=debug` output.
+- Suggest a resource kind or workflow that would make NetState more useful for
+  your team.

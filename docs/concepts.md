@@ -1,129 +1,155 @@
 # Concepts
 
-This page explains the model behind netstate: what the tool reconciles, how the
-ledger works, and how drift detection decides what to flag.
+NetState has a small set of ideas. Once they click, the tool is easy to reason
+about. This page explains them in plain language.
 
-## Declared vs live
+## Declared state and live state
 
-Every reconcile run answers one question:
+**Declared state** is what you write in `server.yaml`. It is the source of
+truth for the resources NetState manages.
 
-> Does the **live** NetBird organization match the **declared** state in the config file?
+**Live state** is what currently exists in NetBird. It can differ from the
+declaration because someone used the dashboard, another automation changed it,
+or a resource was deleted.
 
-- **Declared** state is your YAML: `groups`, `peers`, `policies`.
-- **Live** state is what the NetBird API returns right now.
+NetState compares the two, classifies the difference, and then either fixes it
+or asks you what to do.
 
-`plan` computes the diff; `apply` closes it. Because `plan` and `apply` run the
-same analysis, what you preview is exactly what will be applied.
+```mermaid
+flowchart LR
+    D["Declared state<br/>server.yaml"] --> C{"Compare"}
+    L["Live state<br/>NetBird API"] --> C
+    C --> S["In sync"]
+    C --> P["Declared new<br/>create on apply"]
+    C --> M["Manual drift<br/>stage for review"]
+```
 
-## The statuses
+## Resource kinds
 
-For each tracked resource the engine classifies it as one of:
+NetState works with three kinds of resources:
 
-| Status           | When                                             | `apply` behavior                                |
-| ---------------- | ------------------------------------------------ | ----------------------------------------------- |
-| `in_sync`        | Declared and live, and they match                | nothing                                         |
-| `declared_new`   | Declared but missing live; never applied         | create it                                       |
-| `manual_new`     | Live but not declared (dashboard/API)            | per mode / decision — see below                 |
-| `manual_modified`| Declared and live, live differs                  | restore **or** adopt — see below                |
-| `manual_deleted` | Declared + previously applied, missing live      | restore **or** delete — see below               |
+| Kind | Managed by NetState | What it represents |
+| --- | --- | --- |
+| `group` | Yes | A named collection of peers. |
+| `peer` | No, read-only | A device enrolled in NetBird. |
+| `policy` | Yes | A firewall rule set that references groups. |
 
-"Previously applied" matters: netstate won't recreate something it never put
-there without a decision, and it won't overwrite a change it didn't make.
+Peers must already exist. NetState reads them and reconciles which groups they
+belong to, but it never creates, renames, or deletes a peer.
+
+Groups and policies are managed. NetState creates missing ones, restores their
+declared configuration, and removes manual groups when you ask it to.
+
+## How a resource is classified
+
+Every resource ends up in one of these states:
+
+| Status | Meaning | What `apply` does |
+| --- | --- | --- |
+| **In sync** | Live matches declared. | Nothing. |
+| **Declared new** | Declared, not live, and never applied before. | Creates it. |
+| **Manual new** | Live but not declared. | Stages it as `pending` in review mode. |
+| **Manual modified** | Declared and live, but the live configuration differs. | Stages it as `pending` in review mode. |
+| **Manual deleted** | Declared and previously applied, but missing live. | Stages it as `pending` in review mode. |
+
+The three manual states are the interesting ones. They mean a human changed
+something outside the config file. NetState records the change and waits.
 
 ## The ledger
 
-Everything netstate knows about a resource lives in a single JSON file —
-`state.json` by default. Each entry (`key = kind/name`) has:
+The ledger is a JSON file, usually called `state.json`. It is the durable record
+of what NetState knows about each resource and what you decided.
 
-| Field           | Meaning |
-| --------------- | ------- |
-| `origin`        | `declared` (created by netstate from the config file) or `manual` (created/changed outside the config file) |
-| `decision`      | `applied`, `pending`, `keep`, or `discard` |
-| `declared_hash` | Sha-256 of the declared spec (missing for manual-only resources) |
-| `applied_hash`  | Sha-256 of the spec netstate last applied |
-| `history`       | Ordered event log: `apply`, `manual_detected`, `keep`, `discard` |
+For every resource, the ledger stores:
 
-Hashes are canonical: group peer lists are sorted before hashing, policy specs
-preserve rule order (order is real drift for `drop` rules). The hash is how
-the engine tells "matches" from "differs" without stringly comparing API
-responses.
+- the hash of the declared configuration,
+- the hash of the configuration NetState last applied,
+- where the live state came from (`declared` or `manual`),
+- the current decision,
+- a history of events.
 
-`state.json` should normally not be committed: it is local state re-derived
-from reality on every run and never contains secrets. Committing it is safe
-but redundant.
+The history is append-only. It records when a manual change was detected, when
+it was kept or discarded, and when a declared state was applied.
 
-## Decisions: the manual-change contract
+!!! note "The ledger is not the config"
+    `server.yaml` says what you want. `state.json` says what happened and what
+    you decided. Keep the ledger on durable storage, such as a Kubernetes PVC,
+    so decisions survive restarts.
 
-When `plan` (or `apply`) detects a manual change, it records a **pending**
-decision instead of acting. A human resolves it:
+## Decisions
 
-| Decision   | Meaning | Effect on next `apply` |
-| ---------- | ------- | ---------------------- |
-| `pending`  | no decision yet | skip the resource (never touch it) |
-| `keep`     | adopt the manual change | leave live state alone; stop flagging it |
-| `discard`  | revert the manual change | restore the declared state (or delete a manual-new resource) |
+A decision tells NetState how to treat a resource:
 
-`keep` flips the ledger's mental model: the live state becomes *de facto*
-declared — netstate records it as the applied state, so identical live state
-stops looking like drift.
+| Decision | Meaning |
+| --- | --- |
+| `applied` | Declared state was applied and live matches it. |
+| `pending` | A manual change was detected and awaits your decision. |
+| `keep` | Adopt the manual change. The live state becomes the source of truth. |
+| `discard` | Reject the manual change. The next `apply` restores the declared state. |
 
-Decisions are mutable until `apply` runs. `history` preserves the full audit
-trail across re-decisions.
+When a resource is `pending`, NetState leaves the live resource alone. It does
+not overwrite it and it does not delete it. That is the core safety property.
 
-## Modes
+## Manual change modes
 
-`manualChanges.mode` changes only how *un-decided* manual changes are handled:
+The tool config has two modes:
 
-| Mode     | Un-decided (`pending`) manual change |
-| -------- | ------------------------------------ |
-| `review` (default) | skipped — a human must decide via `review` |
-| `reject`           | auto-restored/auto-deleted to declared state |
+### `review` (default)
 
-Two asymmetries are deliberate:
+NetState stages manual changes as `pending`, skips them during `apply`, and can
+notify you. A human resolves them with `netstate review --keep` or `--discard`.
 
-- **Manual-new groups** are deleted in `reject` mode (they're low-risk, and the
-  whole org's group list should match git).
-- **Manual-new policies are never auto-deleted, even in `reject` mode.**
-  Removing a firewall rule because a config file forgot about it can drop
-  production traffic. A policy is only deleted after an explicit
-  `review --discard policy/<name>`.
+This is the mode for teams that want visibility and control.
 
-## Reconciliation order
+### `reject`
 
-`apply` reconciles kinds in a fixed order — **groups first, then policies** —
-because a policy's `sources`/`destinations` resolve to live group ids. A policy
-declared alongside its brand-new groups is created after those groups exist.
+NetState treats manual changes as mistakes and reverts them automatically:
 
-Within each kind the write pass is batched: every planned write runs
-concurrently (bounded to 8 in flight) and the ledger is committed only after
-**all** writes in the pass succeed — an org that hits a mid-apply error keeps a
-consistent, untouched ledger. Re-running `apply` after any failure is exactly
-safe: it re-derives everything from current reality.
+- A modified declared group or policy is restored.
+- A deleted declared group or policy is recreated.
+- A manual-new group is deleted.
+- A manual-new policy is **never** deleted automatically, even in reject mode.
+  Removing a firewall rule by accident is too dangerous. Use an explicit
+  `review --discard` if you really want it gone.
 
-## The history event timeline
+## Apply order and dependencies
 
-A manual-modified resource's history reads like:
+NetState applies groups before policies. Policies reference groups, so the
+group must exist first.
 
-```
-manual_detected   dashboard changed "admins" membership
-keep              you adopted it ("I meant to do that")
-```
+Peers are read-only, so there is no peer apply step. Group membership is
+reconciled as part of the group.
 
-A discarded one reads like:
+Within a kind, NetState plans every resource first, runs the network writes
+concurrently, and only then commits the ledger. If a write fails, the ledger is
+not updated, so you never end up with a half-recorded state.
 
-```
-manual_detected   dashboard changed "admins" membership
-discard           you rejected it
-apply             declared state restored
-```
+## Idempotency
 
-## When it's safe to run in CI
+Running `apply` twice in a row is safe. When everything is in sync, the second
+run reports no changes and writes nothing.
 
-Three properties make netstate CI-safe:
+This is what makes NetState suitable for ArgoCD Sync hooks, CI jobs, and
+scheduled runs.
 
-1. **Never surprises**: anything outside the config file is surfaced as `pending` (or is
-   auto-restored/auto-deleted under `reject` mode) before a human decides.
-2. **Idempotent**: a second `apply` with no changes performs zero writes; a
-   repeat run after a failure simply re-reconciles.
-3. **Machine-readable**: `--json` on `plan`/`apply`, `--fail-on-pending` exit
-   code `2`, and a deterministic ledger.
+## What NetState does not do
+
+- It does not create or delete peers. Install the NetBird agent on a device to
+  enroll it.
+- It does not delete manual policies automatically.
+- It does not accept policies with more than one rule, because the NetBird API
+  currently applies only the first rule.
+- It does not manage DNS, routes, setup keys, or posture checks yet. See the
+  [roadmap](roadmap.md).
+
+## A safe mental model
+
+Think of NetState as a careful reviewer:
+
+1. It reads your declaration and the live organization.
+2. It fixes declared resources that are missing.
+3. It notices anything a human changed and writes it down.
+4. It waits for you before touching those manual changes.
+5. It keeps a permanent record of every decision.
+
+That is the whole model. The rest of the documentation is details.

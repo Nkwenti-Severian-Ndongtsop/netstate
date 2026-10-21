@@ -1,4 +1,4 @@
-# ADR 0002 — Keep the state ledger on a PersistentVolumeClaim
+# ADR 0002: Keep the state ledger on a PersistentVolumeClaim
 
 - **Status:** Accepted
 - **Date:** 2026-10-13
@@ -23,7 +23,7 @@ Use a **PVC mounted at `/state`** for v1.0.0. The `netstate.config.json` in the
 ConfigMap sets `"stateFile": "/state/state.json"`.
 
 Git write-back was rejected for v1.0.0 because committing the ledger back into
-the repo ArgoCD watches would **re-trigger a sync** — a feedback loop. It would
+the repo ArgoCD watches would **re-trigger a sync**, a feedback loop. It would
 work only with an `.argocd-ignore`d ledger path (a separate directory or an
 ignore pattern), which adds complexity and risks an endless-loop misconfig.
 

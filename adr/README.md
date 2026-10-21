@@ -3,7 +3,7 @@
 This directory records the significant architecture decisions for NetState.
 Each ADR captures the context, the decision, and its consequences, so that
 future sessions and contributors can reconstruct *why* the system is built
-the way it is — without re-deriving it from the code.
+the way it is, without re-deriving it from the code.
 
 A decision becomes "Accepted" when it is agreed and the work that implements
 it is underway or done. Decisions are never silently revised: if a decision is
@@ -20,12 +20,12 @@ superseded, a new ADR supersedes it and the old one is marked "Superseded".
 
 ## How to read these
 
-Each ADR is self-contained. The [deployment design](../argocd-deployment-design.md)
-is the living design document that ADR 0001–0005 distill; if the two ever
+Each ADR is self-contained. The [deployment design](../docs/internal/argocd-deployment-design.md)
+is the living design document that ADR 0001-0005 distill; if the two ever
 disagree, the ADRs record the decision and the design doc records the detail.
 
 ## What's not an ADR
 
 - The **Discord message format** and the **webhook URL resolution order** are
   implementation details, covered in the config reference and ADR 0003.
-- Day-to-day tasks live in [TODO.md](https://github.com/Nkwenti-Severian-Ndongtsop/netstate/blob/main/docs/TODO.md).
+- Day-to-day tasks live in [TODO.md](https://github.com/Nkwenti-Severian-Ndongtsop/netstate/blob/main/docs/internal/TODO.md).

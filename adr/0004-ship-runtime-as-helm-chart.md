@@ -1,4 +1,4 @@
-# ADR 0004 — Ship the runtime as a Helm chart
+# ADR 0004: Ship the runtime as a Helm chart
 
 - **Status:** Accepted
 - **Date:** 2026-10-13

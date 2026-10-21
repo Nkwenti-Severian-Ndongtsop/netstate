@@ -2,7 +2,7 @@
 The reconciliation workload: an ArgoCD Sync-hook Job that runs `netstate apply`
 on every sync (ADR 0001). It is idempotent and fast, so running on every sync
 is safe. Manual changes are surfaced via the Discord webhook (ADR 0003), not by
-failing the sync — unless the user opts into `--fail-on-pending`.
+failing the sync, unless the user opts into `--fail-on-pending`.
 */ -}}
 apiVersion: batch/v1
 kind: Job
@@ -75,7 +75,7 @@ spec:
                 secretKeyRef:
                   name: {{ include "netstate.secretName" . }}
                   key: {{ default "discord-webhook" .Values.existingSecret.discordWebhookKey }}
-                  # No alerting is fine — notifications are best-effort (ADR 0003).
+                  # No alerting is fine, notifications are best-effort (ADR 0003).
                   optional: true
           resources:
             {{- toYaml .Values.resources | nindent 12 }}

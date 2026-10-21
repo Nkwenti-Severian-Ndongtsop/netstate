@@ -1,77 +1,150 @@
+<div class="ns-hero" markdown>
+<span class="ns-eyebrow">Declarative NetBird reconciliation</span>
+
 # NetState
 
-![NetState](images/banner.png)
-
-**Declarative, GitOps-style reconciliation for [NetBird](https://netbird.io).**
-
-NetState keeps your NetBird **groups**, **peer membership**, and **access
-policies** in sync with YAML checked into git — and treats changes made in the
-dashboard as **reviewable events** instead of silently overwriting them.
+Keep your NetBird groups, peer membership, and access policies in sync with
+YAML in git. Dashboard changes become reviewable events instead of silent
+surprises.
 
 [Get started](getting-started.md){ .md-button .md-button--primary }
-[Deploy with Helm](kubernetes.md){ .md-button }
+[Deploy with Helm](deployment/kubernetes.md){ .md-button }
+</div>
 
 ## Why NetState
 
-- **Declarative.** Groups, peer membership, and policies live in YAML, reviewed
-  through pull requests like any other infrastructure.
-- **Reviewable drift.** A dashboard change is staged as `pending` in a ledger,
-  not clobbered. You explicitly `keep` (adopt) or `discard` (revert) it.
-- **GitOps-native.** Runs as an ArgoCD **Sync-hook Job**: a config change (or a
-  periodic poll) triggers a few-second reconcile, then the pod disappears.
-- **Tiny.** A 7.93 MB static image, a 50m/32Mi request, and no idle cost.
-- **Safe by default.** Policies are never auto-deleted; re-running `apply` is a
-  no-op when everything is in sync.
+<div class="grid cards" markdown>
+
+- :material-shield-check: **Reviewable drift**
+
+    A change made in the NetBird dashboard is staged as `pending` in a ledger.
+    You decide whether to keep it or discard it. Nothing is overwritten
+    silently.
+
+- :material-source-branch: **GitOps native**
+
+    Declare groups, peers, and policies in YAML, review them in a pull request,
+    and let ArgoCD or CI run a short reconcile Job. No always-on server.
+
+- :material-feather: **Tiny footprint**
+
+    The production image is 7.93 MB. The reconcile Job requests 50m CPU and
+    32 MiB of memory, runs for a few seconds, and then disappears.
+
+- :material-bell-ring: **Useful alerts**
+
+    When a new manual change appears, NetState can post a Discord message with
+    the resource name, what changed, and how to review it.
+
+</div>
 
 ## How it works
 
 ```mermaid
 flowchart LR
-    G["server.yaml<br/>(git repo)"] -->|ArgoCD sync| CM["ConfigMap"]
-    CM --> J["reconcile Job<br/>netstate apply"]
-    J -->|read/write| NB[("NetBird API")]
-    J <-->|decisions| PVC[("PVC<br/>state.json")]
-    J -.->|new pending change| D["Discord webhook"]
+    G["server.yaml<br/>in git"] -->|pull request| A["ArgoCD or CI"]
+    A -->|sync| J["reconcile Job<br/>netstate apply"]
+    J -->|read and write| N[("NetBird API")]
+    J <-->|decisions| L[("PVC<br/>state.json")]
+    J -.->|new pending change| D["Discord"]
 ```
 
-1. You declare the desired state in `server.yaml`.
-2. ArgoCD notices the change and syncs the Application.
-3. A short-lived **Job** runs `netstate apply`.
-4. The Job reconciles NetBird, records decisions in `state.json` on a PVC, and
-   alerts Discord when a **new** manual change needs review.
+1. You describe the desired state in `server.yaml`.
+2. ArgoCD notices the change, or CI runs on a schedule or pull request.
+3. A short-lived Job runs `netstate apply`.
+4. NetState reconciles NetBird, records decisions in `state.json`, and alerts
+   Discord when a new manual change needs a human decision.
 
 ## Quick start
 
-```sh
-git clone https://github.com/Nkwenti-Severian-Ndongtsop/netstate.git
-cd netstate
-cargo build --release
-export PATH="$PWD/target/release:$PATH"
+=== "Binary"
 
-export NETBIRD_API_TOKEN=<token>
-netstate ping
-netstate validate examples/valid.yaml
-netstate plan examples/valid.yaml     # read-only
-netstate apply examples/valid.yaml
-```
+    ```sh
+    git clone https://github.com/Nkwenti-Severian-Ndongtsop/netstate.git
+    cd netstate
+    cargo build --release
+    export PATH="$PWD/target/release:$PATH"
 
-Prefer containers? Build the production image from the repo's `Dockerfile`:
+    export NETBIRD_API_TOKEN=<token>
+    netstate ping
+    netstate validate examples/valid.yaml
+    netstate plan examples/valid.yaml
+    netstate apply examples/valid.yaml
+    ```
 
-```sh
-docker build -t ghcr.io/nkwenti-severian-ndongtsop/netstate:0.1.0 .
-```
+=== "Docker"
+
+    ```sh
+    docker build -t netstate:local .
+    docker run --rm \
+      -e NETBIRD_API_TOKEN \
+      -v "$PWD:/config" \
+      netstate:local plan
+    ```
+
+=== "Helm"
+
+    ```sh
+    helm upgrade --install netstate \
+      oci://ghcr.io/nkwenti-severian-ndongtsop/charts/netstate \
+      --version 0.1.1 \
+      --namespace netstate --create-namespace \
+      --set existingSecret.name=netstate-secrets
+    ```
 
 ## Documentation map
 
-| I want to… | Read |
-| --- | --- |
-| Install and run my first reconcile | [Getting started](getting-started.md) |
-| Understand declared vs live and the ledger | [Concepts](concepts.md) |
-| Write `server.yaml` / `netstate.config.json` | [Config reference](config-reference.md) |
-| Look up a command, flag, or exit code | [CLI reference](cli-reference.md) |
-| Run it on Kubernetes with Helm | [Kubernetes & Helm](kubernetes.md) |
-| Publish an image + chart release | [Releasing](releasing.md) |
-| Get Discord alerts for manual changes | [Notifications](notifications.md) |
-| Understand the engine internals | [Architecture](architecture.md) |
-| See the deployment decisions | [ADRs](adr/README.md) |
-| Check resource requirements | [Minimum resources](kubernetes-minimum-resources.md) |
+<div class="grid cards" markdown>
+
+- [Getting started](getting-started.md)
+
+    Install NetState, write your first files, and run a safe reconcile.
+
+- [Concepts](concepts.md)
+
+    Learn how declared state, live state, drift, and the review ledger fit
+    together.
+
+- [Configuration](configuration/index.md)
+
+    Understand the server config and the tool config, including every field.
+
+- [Resource reference](resources/index.md)
+
+    Complete YAML references for groups, peers, and policies.
+
+- [CLI reference](cli-reference.md)
+
+    Every command, flag, exit code, and JSON output shape.
+
+- [Kubernetes and Helm](deployment/kubernetes.md)
+
+    Install the chart, configure secrets, review changes, and size the Job.
+
+- [Troubleshooting](deployment/troubleshooting.md)
+
+    Fix the most common API, configuration, and cluster problems.
+
+- [Releasing](deployment/releasing.md)
+
+    How the image and chart are published to GitHub Container Registry.
+
+</div>
+
+## Production ready
+
+- **Safe by default.** Policies are never deleted automatically. Re-running
+  `apply` is a no-op when everything is in sync.
+- **Explicit review.** `review --keep` adopts a manual change. `review
+  --discard` restores the declared state.
+- **Typed API errors.** Authentication, validation, conflicts, and rate limits
+  are reported with the NetBird error message.
+- **Small and static.** The image uses musl and `scratch`. It contains only the
+  binary, with no shell and no package manager.
+- **Tested.** The project has unit, integration, CLI, and end-to-end tests, plus
+  a local CI mirror in `scripts/ci-check.sh`.
+
+!!! tip "New to NetState?"
+    Start with [Getting started](getting-started.md). It takes about ten
+    minutes and ends with a safe, read-only `plan` against your own NetBird
+    organization.

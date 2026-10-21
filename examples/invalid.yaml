@@ -1,4 +1,4 @@
-# This file is intentionally INVALID — it is used by CI and the local
+# This file is intentionally INVALID, it is used by CI and the local
 # `scripts/ci-check.sh` to prove that `netstate validate` rejects bad config.
 #
 # It fails for three independent reasons:

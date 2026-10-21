@@ -1,8 +1,8 @@
-# ADR 0001 — Run reconciliation as an ArgoCD Sync-hook Job, not a CronJob
+# ADR 0001: Run reconciliation as an ArgoCD Sync-hook Job, not a CronJob
 
 - **Status:** Accepted
 - **Date:** 2026-10-13
-- **Supersedes:** (none — replaces the earlier CronJob proposal, which was
+- **Supersedes:** (none, replaces the earlier CronJob proposal, which was
   never implemented)
 
 ## Context
@@ -14,13 +14,13 @@ in production?*
 The first instinct was a Kubernetes **CronJob** on a fixed schedule (e.g.
 `*/15 * * * *`). That has structural problems:
 
-- It reconciles on a timer regardless of whether anything changed — wasted runs
+- It reconciles on a timer regardless of whether anything changed, wasted runs
   and no way to be "near-realtime".
 - Latency is bounded by the cron interval, never by the change itself.
 - It duplicates change detection that the GitOps tool already does.
 
 ArgoCD is the chosen GitOps tool and already watches the config repo. It has a
-built-in mechanism — **Sync hooks** — to run a Job as part of every sync.
+built-in mechanism, **Sync hooks**, to run a Job as part of every sync.
 
 ## Decision
 
@@ -41,11 +41,11 @@ which executes `netstate apply`.
 
 - **Positive**
   - Near-realtime reconciliation on config change (seconds with a Git webhook,
-    ~3 minutes with polling — see ADR 0005).
+    ~3 minutes with polling, see ADR 0005).
   - Zero new runtime code: the existing `netstate` CLI is reused as-is.
   - ArgoCD's UI surfaces sync success/failure, including hook Job failures.
 - **Negative / trade-offs**
-  - Reconciliation only runs when the Application is synced — drift caused by
+  - Reconciliation only runs when the Application is synced, drift caused by
     *live* NetBird changes is only re-detected on the next config-driven sync
     (acceptable: those changes are surfaced as `pending` review items, and a
     self-healing **operator** is the follow-up, not v1.0.0).
@@ -54,7 +54,7 @@ which executes `netstate apply`.
 
 ## Alternatives considered
 
-- **CronJob** — rejected (above).
-- **Kubernetes Operator (CRD + controller)** — deferred to a follow-up. It
+- **CronJob**, rejected (above).
+- **Kubernetes Operator (CRD + controller)**, deferred to a follow-up. It
   would give continuous drift detection and self-healing, but adds a controller
   framework and weeks of work. v1.0.0 ships the Sync-hook Job.

@@ -1,4 +1,4 @@
-# ADR 0006 — Publish the image and Helm chart to GHCR on a tag
+# ADR 0006: Publish the image and Helm chart to GHCR on a tag
 
 ## Context
 
@@ -10,7 +10,7 @@ GitHub, and the chart already defaults to an image under `ghcr.io`.
 Two failure modes matter:
 
 1. **Mutable tags.** Reusing a tag (e.g. always `:0.1.0`) with
-   `pullPolicy: IfNotPresent` serves stale images — this was observed on the
+   `pullPolicy: IfNotPresent` serves stale images, this was observed on the
    k3s test cluster ([min-resources §7](../kubernetes-minimum-resources.md)).
 2. **Divergent versions.** The image tag, chart version, and chart
    `appVersion` drifting apart makes `helm install` pull a non-existent image.
@@ -34,7 +34,7 @@ Publish both artifacts from a single **tag-driven GitHub Actions workflow**
 ## Consequences
 
 - `image.tag` defaults to the chart `appVersion`, which equals the release
-  version — the image and chart cannot drift within a release.
+  version, the image and chart cannot drift within a release.
 - Immutable tags make `pullPolicy: IfNotPresent` safe.
 - GHCR packages are **private by default**; they must be made public in the
   package settings for anonymous `docker pull` / `helm install`.

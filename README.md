@@ -2,12 +2,12 @@
 [![CI](https://github.com/Nkwenti-Severian-Ndongtsop/netstate/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Nkwenti-Severian-Ndongtsop/netstate/actions/workflows/ci.yml)
 
 
-# NETSTATE
+# NetState
 
-Declarative state reconciliation for [NetBird](https://netbird.io). netstate keeps
-your NetBird organization in sync with YAML checked into git — and makes manual
-dashboard changes visible as a reviewable ledger instead of silently overwriting
-them.
+Declarative, GitOps-style reconciliation for [NetBird](https://netbird.io).
+NetState keeps your NetBird groups, peer membership, and access policies in sync
+with YAML in git. Changes made in the dashboard become reviewable events instead
+of silent surprises.
 
 <br />
 
@@ -16,61 +16,101 @@ them.
 ## What it does
 
 - Declare `groups`, `peers`, and `policies` as plain YAML.
-- `netstate apply` reconciles your NetBird org to match that declaration.
-- Changes made through the NetBird dashboard are **detected, recorded, and
-  staged** for an explicit `keep` / `discard` decision — never silently clobbered.
-- CI-safe output: machine-readable `--json` plan/apply documents and a
-  `--fail-on-pending` exit code.
+- Run `netstate apply` to reconcile NetBird with that declaration.
+- Detect dashboard changes, record them in a ledger, and stage them as `pending`
+  for an explicit `keep` or `discard` decision.
+- Produce machine-readable `--json` output and a `--fail-on-pending` exit code
+  for CI.
+- Run as a short-lived Kubernetes Job through the Helm chart, or as a one-off
+  binary anywhere.
 
 ## Quick start
 
-A full walkthrough lives in [docs/getting-started.md](docs/getting-started.md).
+```sh
+git clone https://github.com/Nkwenti-Severian-Ndongtsop/netstate.git
+cd netstate
+cargo build --release
+export PATH="$PWD/target/release:$PATH"
+
+export NETBIRD_API_TOKEN=<token>
+netstate ping
+netstate validate examples/valid.yaml
+netstate plan examples/valid.yaml
+netstate apply examples/valid.yaml
+```
+
+Or build the production image:
+
+```sh
+docker build -t netstate:local .
+docker run --rm -e NETBIRD_API_TOKEN -v "$PWD:/config" netstate:local plan
+```
+
+The full walkthrough is in the
+[getting started guide](docs/getting-started.md).
 
 ## Documentation
 
-| Doc | Contents |
+The documentation is built with MkDocs Material and lives in [`docs/`](docs/).
+It covers installation, concepts, every resource field, the CLI, the Helm
+chart, notifications, and troubleshooting.
+
+| I want to... | Read |
 | --- | --- |
-| [Getting started](docs/getting-started.md) | Install, first reconcile, the manual-change review loop |
-| [Config reference](docs/config-reference.md) | `server.yaml` and `netstate.config.json` schema |
-| [CLI reference](docs/cli-reference.md) | Every command, flag, exit code, and JSON shape |
-| [Concepts](docs/concepts.md) | Declared vs live, the ledger, decisions, and drift detection |
-| [Architecture](docs/architecture.md) | Design and module map |
-| [Roadmap](docs/roadmap.md) | Version plan |
-| [Documentation site](https://nkwenti-severian-ndongtsop.github.io/netstate/) | Rendered MkDocs site (coming soon) |
-| [K8s minimum resources](docs/kubernetes-minimum-resources.md) | Cluster size, image, pod resources, PVC, benchmarks |
-| [ADRs](docs/adr/README.md) | Architecture Decision Records |
+| Install and run my first reconcile | [Getting started](docs/getting-started.md) |
+| Understand declared state, drift, and the ledger | [Concepts](docs/concepts.md) |
+| Write `server.yaml` and `netstate.config.json` | [Configuration](docs/configuration/index.md) |
+| Look up every group, peer, or policy field | [Resource reference](docs/resources/index.md) |
+| Find a command, flag, or exit code | [CLI reference](docs/cli-reference.md) |
+| Deploy with Helm and ArgoCD | [Kubernetes and Helm](docs/deployment/kubernetes.md) |
+| Get Discord alerts | [Notifications](docs/deployment/notifications.md) |
+| Fix a problem | [Troubleshooting](docs/deployment/troubleshooting.md) |
+| See the design | [Architecture](docs/architecture.md) |
+| See what is next | [Roadmap](docs/roadmap.md) |
+
+To preview the site locally:
+
+```sh
+pip install -r requirements-docs.txt
+mkdocs serve
+```
 
 ## Features
 
-- **Groups** — declared name + peer membership, fully reconciled.
-- **Peers** — read-only; netstate reconciles *membership* of declared groups
-  against the live peer list, never creates/deletes peers.
-- **Policies** — declared firewall rules with drift detection. NetBird's API
-  currently applies only the first rule of a policy
+- **Groups.** Declared name, description, and peer membership, fully reconciled.
+- **Peers.** Read-only. NetState reconciles group membership against the live
+  peer list and never creates or deletes a peer.
+- **Policies.** Declared firewall rules with drift detection. NetBird currently
+  applies only the first rule of a policy
   ([netbirdio/netbird#3583](https://github.com/netbirdio/netbird/issues/3583)),
-  so netstate validates **exactly one rule per policy**.
-- **Ledger** — `state.json` records origin, decision, and full history per
-  resource; inspect with `netstate history`.
-- **CI-friendly** — `plan --json` / `apply --json` emit pure JSON on stdout,
-  and `apply --fail-on-pending` exits `2` while any manual change is pending.
+  so NetState validates exactly one rule per policy.
+- **Ledger.** `state.json` records origin, decision, and history for every
+  resource. Inspect it with `netstate history`.
+- **Notifications.** New pending manual changes can be posted to a Discord
+  webhook. Repeat runs do not notify again.
+- **GitOps.** The Helm chart runs reconciliation as an ArgoCD Sync-hook Job with
+  a PVC for the ledger.
 
 ## Local CI check
 
-Before pushing, run the same checks GitHub Actions runs — locally:
+Before pushing, run the same checks GitHub Actions runs:
 
 ```sh
 ./scripts/ci-check.sh
 ```
 
-It mirrors the CI pipeline exactly (fmt, clippy with `-D warnings`, unit
-tests, e2e tests, and `cargo audit`). If it prints **ALL CHECKS PASSED**, CI
-will be green. Use `--skip-audit` to skip the slow security-audit step.
+It mirrors the pipeline: fmt, clippy with `-D warnings`, unit tests, end-to-end
+tests, and `cargo audit`. Use `--skip-audit` to skip the slow audit step.
 
 ## Security
 
-The NetBird API token is read from the `NETBIRD_API_TOKEN` environment
-variable (preferred) or the `netbird.apiToken` field of the tool config.
-Never commit a token to git — keep it in a secret manager or CI secret.
+The NetBird API token is read from `NETBIRD_API_TOKEN` (preferred) or the
+`netbird.apiToken` field in the tool config. The Discord webhook is read from
+`NETSTATE_DISCORD_WEBHOOK` (preferred) or the tool config. Never commit either
+value. Use a secret manager or a Kubernetes Secret.
+
+The container image runs as UID 10001, uses a read-only root filesystem in the
+chart, drops all capabilities, and needs no Kubernetes RBAC.
 
 ## License
 

@@ -1,4 +1,4 @@
-# ADR 0003 — Alert on new pending manual changes via a Discord webhook
+# ADR 0003: Alert on new pending manual changes via a Discord webhook
 
 - **Status:** Accepted
 - **Date:** 2026-10-13
@@ -29,8 +29,8 @@ Key behaviors:
   channels (Slack, email) can be added later.
 - The webhook URL comes from `notifications.discord.webhookUrl` in
   `netstate.config.json`, or the `NETSTATE_DISCORD_WEBHOOK` **env var**
-  (preferred — the URL is a bearer secret and must never be committed).
-- **Notify only on *new* pending changes** — never on every run. A drift that
+  (preferred, the URL is a bearer secret and must never be committed).
+- **Notify only on *new* pending changes**, never on every run. A drift that
   was already staged and is still unresolved produces no duplicate alert.
 - The message lists the resource kind/name, what changed, and how to review
   (`netstate review --keep <name>` / `--discard <name>`).
@@ -42,16 +42,16 @@ Key behaviors:
 - **Positive**
   - Manual changes are surfaced as they appear, without blocking future syncs.
   - The "notify once" dedup lives in the ledger's `manual_detected` history
-    event — a natural fit with the existing stage logic.
+    event, a natural fit with the existing stage logic.
   - Secret handling is clean: env var or config file, never a code change.
 - **Negative / trade-offs**
-  - A webhook outage means alerts are silently degraded (logged only) — the
+  - A webhook outage means alerts are silently degraded (logged only), the
     trade-off for not failing reconciliation. Teams that want a hard gate still
     have `--fail-on-pending`.
   - The user must provide a Discord webhook URL to enable alerts.
 
 ## Alternatives considered
 
-- **`--fail-on-pending` as default** — rejected; see context.
-- **Email / Slack** — deferred; the notification abstraction supports more
+- **`--fail-on-pending` as default**, rejected; see context.
+- **Email / Slack**, deferred; the notification abstraction supports more
   channels, but Discord was the requested channel.

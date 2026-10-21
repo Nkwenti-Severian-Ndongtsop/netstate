@@ -1,160 +1,216 @@
 # Getting started
 
-This guide walks through installing netstate, declaring your first resources,
-and running the manual-change review loop that protects your live NetBird
-organization.
+This guide takes you from zero to a safe, read-only plan against your NetBird
+organization. After that, you can apply changes and try the review workflow.
 
-## 1. Build
+## Before you begin
 
-```sh
-git clone <repo>
-cd netstate
-cargo build --release
-export PATH="$PWD/target/release:$PATH"
-```
+You need:
 
-The result is a single `netstate` binary (Linux/macOS/Windows), no runtime
-dependencies.
+- A NetBird account and an API token. Create one in the NetBird dashboard under
+  **Account > Personal access tokens**.
+- The peers you want to manage already enrolled in NetBird. NetState never
+  creates peers. It reconciles group membership and policies.
+- A terminal. The examples use `sh`, but the binary also runs on macOS and
+  Windows.
 
-!!! tip "Prefer containers?"
-    The repo's `Dockerfile` produces a **7.93 MB** `scratch` image containing
-    only the static binary. Build it and mount your config at `/config` (the
-    image's working directory):
+## 1. Install NetState
+
+=== "Build from source"
 
     ```sh
-    docker build -t netstate:local .
-    docker run --rm \
-      -e NETBIRD_API_TOKEN \
-      -v "$PWD:/config" \
-      netstate:local plan
+    git clone https://github.com/Nkwenti-Severian-Ndongtsop/netstate.git
+    cd netstate
+    cargo build --release
+    export PATH="$PWD/target/release:$PATH"
+    netstate --version
     ```
 
-    See [Kubernetes & Helm](kubernetes.md) for running it in a cluster.
+=== "Docker"
 
-## 2. Create an API token
+    ```sh
+    git clone https://github.com/Nkwenti-Severian-Ndongtsop/netstate.git
+    cd netstate
+    docker build -t netstate:local .
+    docker run --rm netstate:local --version
+    ```
 
-In the NetBird dashboard (*Account → Personal access tokens*), create a token.
-Treat it like a password: keep it out of git, pass it via the environment.
+=== "Helm"
+
+    The Kubernetes guide covers installation, secrets, and review Jobs. See
+    [Kubernetes and Helm](deployment/kubernetes.md).
+
+## 2. Export your API token
 
 ```sh
 export NETBIRD_API_TOKEN=<token>
 ```
 
-The token can also live in `netbird.apiToken` in the tool config, but the
-environment variable always takes precedence. See [Config reference →
-Tool config](config-reference.md#tool-configuration).
+The token can also live in `netbird.apiToken` inside the tool config, but the
+environment variable always wins. Keep the token out of git.
 
-## 3. Write a tool config
+Check the connection before doing anything else:
+
+```sh
+netstate ping
+```
+
+You should see:
+
+```
+connected to NetBird API at https://api.netbird.io
+```
+
+## 3. Create the tool config
 
 Create `netstate.config.json` in your working directory:
 
 ```json
 {
+  "resources": ["group", "policy"],
   "manualChanges": { "mode": "review" },
-  "resources": ["group", "peer", "policy"],
   "stateFile": "state.json"
 }
 ```
 
-If the file is missing, defaults are used: mode `review`, no managed resources,
-ledger at `state.json`. The file can point any command at it with `--config`.
+What these fields mean:
 
-## 4. Declare state
+| Field | Purpose |
+| --- | --- |
+| `resources` | The kinds NetState manages. Use `group` and `policy`. Peers are read-only. |
+| `manualChanges.mode` | `review` stages dashboard changes for a decision. `reject` reverts them automatically. |
+| `stateFile` | Where the review ledger is stored. The default is `state.json`. |
 
-Write `server.yaml` — the declarative source of truth:
+If the file is missing, NetState uses defaults: review mode, no managed
+resources, and `state.json`.
+
+See the full [tool config reference](configuration/tool-config.md).
+
+## 4. Declare your desired state
+
+Create `server.yaml`:
 
 ```yaml
 groups:
   - name: admins
     description: Administrators
-    peers: []
+    peers:
+      - alice
+      - bob
 
   - name: prod-servers
     description: Production fleet
-    peers: []
+    peers:
+      - web-01
+      - web-02
 
-peers: []
-policies: []
+peers:
+  - name: alice
+    description: Alice's laptop
+  - name: bob
+    description: Bob's laptop
+  - name: web-01
+    description: Production web node 1
+  - name: web-02
+    description: Production web node 2
+
+policies:
+  - name: allow-ssh
+    description: SSH from admins to production
+    enabled: true
+    rules:
+      - name: ssh
+        action: accept
+        protocol: tcp
+        ports: ["22"]
+        bidirectional: false
+        sources: [admins]
+        destinations: [prod-servers]
 ```
 
-`peers:` must contain every peer name referenced by `groups[].peers`. netstate
-never creates or deletes peers — a peer is installed through the NetBird agent —
-but it reconciles each declared group's membership against the live peer list,
-so a `groups[].peers` entry the dashboard removed is drift, not freedom.
+A few rules to remember:
 
-> Instead of a single file you can point netstate at a **directory**: every
-> `.yaml` / `.yml` file is loaded and merged, which is convenient for splitting
-> state by team or environment.
+- Every peer in `groups[].peers` must also appear under `peers:`.
+- Every peer must already exist in NetBird with the same name.
+- A policy declares **exactly one rule**. The NetBird API currently applies only
+  the first rule, so NetState rejects multi-rule policies up front.
+- Names may contain any non-empty string, including spaces and unicode.
 
-## 5. Validate without touching the API
+For every field and its rules, see the [resource reference](resources/index.md).
+
+## 5. Validate the files
 
 ```sh
 netstate validate
 ```
 
-This checks field-level rules, duplicate names, and the whole reference graph
-(policies → groups, groups → peers) before any byte reaches NetBird.
+Validation checks field-level rules, duplicate names, references between
+resources, and the one-rule policy constraint. It makes no API calls.
 
-## 6. Preview with `plan`
-
-`plan` compares declared state against the live org, writes nothing, and shows
-you what `apply` would do:
+## 6. Preview the changes
 
 ```sh
 netstate plan
 ```
 
+`plan` compares your declaration with the live organization and prints what
+`apply` would do. It also stages any manual changes it finds as `pending` in
+the ledger, so they appear for review.
+
+Example output:
+
 ```
 plan:
   = group admins          in sync
   = group prod-servers    in sync
+  + group staging         will be created
+  ! group legacy          PENDING, created outside the config file
 ```
 
-`plan` also *stages* any manual changes it discovers as `pending` in the ledger,
-so they show up for review (see step 8).
-
-## 7. Apply declared state
+## 7. Apply
 
 ```sh
 netstate apply
 ```
 
-```
-= group admins          already in sync
-= group prod-servers    already in sync
-apply summary: 0 added, 2 in sync, 0 deleted, 0 kept, 0 pending review
-```
+NetState creates missing groups and policies, restores declared membership, and
+respects the decisions in the ledger. It does not delete manual resources unless
+you explicitly discard them.
 
-Declared-but-missing groups are created; peer lists are reconciled. Nothing in
-your config is ever deleted without an explicit review decision (step 8).
-
-## 8. The manual-change review loop
-
-Now force a manual change: from the NetBird dashboard, edit the `admins` group
-(remove a peer, change its membership). Run `plan`:
-
-```
-  ! group admins          PENDING — created outside the config file
-```
-
-Plan recorded the drift as a pending manual change instead of overwriting it.
-Decide what to do:
+To apply and fail the command while any manual change is still pending, use:
 
 ```sh
-netstate review                      # list everything awaiting a decision
-netstate review --keep admins        # adopt the manual change
-netstate review --discard admins     # revert to the declared state
+netstate apply --fail-on-pending
 ```
 
-`keep` says: *"I made this from the dashboard and I want it to stay."* From then
-on netstate treats the live state as the source of truth and stops flagging it.
+That exits with code `2` when a decision is still needed. It is useful in CI.
 
-`discard` says: *"This drift was a mistake — put it back."* The next `apply`
-restores the declared state.
+## 8. Review manual changes
 
-You can resolve everything at once with `--keep-all` / `--discard-all`, use
-kind-qualified keys (`group/admins`, `policy/allow-ssh`) to disambiguate, and
-re-decide at any time.
+Suppose someone edits a group in the NetBird dashboard. Run `plan` or `apply`,
+and NetState stages the change as `pending` instead of overwriting it.
+
+List what needs a decision:
+
+```sh
+netstate review
+```
+
+Adopt the change:
+
+```sh
+netstate review --keep admins
+```
+
+Reject the change and restore the declared state:
+
+```sh
+netstate review --discard admins
+```
+
+You can resolve everything at once with `--keep-all` or `--discard-all`. Use a
+kind-qualified key such as `group/admins` or `policy/allow-ssh` when a bare name
+is ambiguous.
 
 ## 9. Inspect history
 
@@ -162,39 +218,20 @@ re-decide at any time.
 netstate history
 ```
 
-lists every ledger entry with its timestamps and events (`apply`,
-`manual_detected`, `keep`, `discard`). `netstate history --manual-kept` is the
-CI-useful question: *"which manual resources have been adopted so far?"*
+This shows every ledger entry with its timestamps and events: `apply`,
+`manual_detected`, `keep`, and `discard`.
 
-## 10. Rules that protect you
-
-- **Manual-new groups** are deleted by `apply` in `reject` mode, but only
-  after you confirm. Manual-new **policies are never auto-deleted** — a
-  firewall rule vanishing because a config forgot it is too dangerous. Policies
-  are removed only by an explicit `review --discard`.
-- **Policies declare exactly one rule.** NetBird's API only applies the first
-  rule of a policy
-  ([netbirdio/netbird#3583](https://github.com/netbirdio/netbird/issues/3583));
-  netstate rejects multi-rule policies up front so you can't be surprised.
-- Re-running `apply` is a no-op when everything is in sync — the tool is safe
-  for cron and CI.
-
-## 11. When something isn't working
-
-Start with `netstate ping` — it isolates network/credential problems from
-config problems in one command.
-
-For deeper diagnosis, raise the log level with `RUST_LOG`:
+To list only manual resources that were adopted with `keep`:
 
 ```sh
-RUST_LOG=debug netstate plan      # why is my group showing as drift?
-RUST_LOG=trace netstate apply     # see the exact API request/response payloads
+netstate history --manual-kept
 ```
 
-Levels: `error` → `warn` (default) → `info` → `debug` → `trace`.
+## 10. Where to go next
 
-## Next
-
-- Full schema: [Config reference](config-reference.md)
-- Every command and flag: [CLI reference](cli-reference.md)
-- The engine model in depth: [Concepts](concepts.md)
+- Read [Concepts](concepts.md) to understand drift and the ledger in depth.
+- Use the [resource reference](resources/index.md) when writing YAML.
+- Deploy with [Kubernetes and Helm](deployment/kubernetes.md) for GitOps.
+- Add [Discord notifications](deployment/notifications.md) for new manual
+  changes.
+- Check [Troubleshooting](deployment/troubleshooting.md) if something fails.
