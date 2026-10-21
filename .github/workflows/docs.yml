@@ -1,11 +1,15 @@
 name: Docs
 
+# Pages requires a public repository (or a plan that supports Pages for private
+# repos). The site is always built; deployment runs only when the repository
+# variable PAGES_ENABLED is set to "true".
 on:
   push:
     branches: [main]
     paths:
       - "docs/**"
       - "mkdocs.yml"
+      - "requirements-docs.txt"
       - ".github/workflows/docs.yml"
   workflow_dispatch:
 
@@ -24,7 +28,6 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/configure-pages@v5
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -39,6 +42,7 @@ jobs:
 
   deploy:
     name: Deploy to GitHub Pages
+    if: vars.PAGES_ENABLED == 'true'
     needs: build
     runs-on: ubuntu-latest
     environment:
