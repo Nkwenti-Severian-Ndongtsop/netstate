@@ -27,4 +27,4 @@ disagree, the ADRs record the decision and the design doc records the detail.
 
 - The **Discord message format** and the **webhook URL resolution order** are
   implementation details, covered in the config reference and ADR 0003.
-- Day-to-day tasks live in [TODO.md](../TODO.md).
+- Day-to-day tasks live in [TODO.md](https://github.com/Nkwenti-Severian-Ndongtsop/netstate/blob/main/docs/TODO.md).

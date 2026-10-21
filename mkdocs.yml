@@ -1,0 +1,97 @@
+site_name: NetState
+site_description: Declarative, GitOps-style reconciliation for NetBird
+site_url: https://nkwenti-severian-ndongtsop.github.io/netstate/
+repo_url: https://github.com/Nkwenti-Severian-Ndongtsop/netstate
+repo_name: Nkwenti-Severian-Ndongtsop/netstate
+edit_uri: edit/main/docs/
+
+theme:
+  name: material
+  language: en
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: deep orange
+      accent: cyan
+      toggle:
+        icon: material/weather-night
+        name: Switch to dark mode
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: deep orange
+      accent: cyan
+      toggle:
+        icon: material/weather-sunny
+        name: Switch to light mode
+  features:
+    - navigation.sections
+    - navigation.top
+    - navigation.footer
+    - navigation.indexes
+    - content.code.copy
+    - content.code.annotate
+    - search.suggest
+    - search.highlight
+    - toc.follow
+
+plugins:
+  - search
+
+# Render ```mermaid fences in the browser (Material doesn't bundle Mermaid).
+extra_javascript:
+  - https://unpkg.com/mermaid@11/dist/mermaid.min.js
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - def_list
+  - footnotes
+  - md_in_html
+  - tables
+  - toc:
+      permalink: true
+  - pymdownx.details
+  - pymdownx.highlight:
+      anchor_linenums: true
+  - pymdownx.inlinehilite
+  - pymdownx.keys
+  - pymdownx.superfences:
+      custom_fences:
+        - name: mermaid
+          class: mermaid
+          format: !!python/name:pymdownx.superfences.fence_code_format
+  - pymdownx.tabbed:
+      alternate_style: true
+  - pymdownx.tasklist:
+      custom_checkbox: true
+  - pymdownx.emoji:
+      emoji_index: !!python/name:material.extensions.emoji.twemoji
+      emoji_generator: !!python/name:material.extensions.emoji.to_svg
+
+# Internal handoff/working documents are not part of the published site.
+exclude_docs: |
+  NEXT_SESSION.md
+  TODO.md
+
+nav:
+  - Home: index.md
+  - Getting started: getting-started.md
+  - Concepts: concepts.md
+  - Configuration:
+      - Config reference: config-reference.md
+      - CLI reference: cli-reference.md
+  - Deployment:
+      - Kubernetes & Helm: kubernetes.md
+      - Notifications: notifications.md
+      - ArgoCD design: argocd-deployment-design.md
+      - Minimum resources: kubernetes-minimum-resources.md
+  - Architecture: architecture.md
+  - Vision: vision.md
+  - Roadmap: roadmap.md
+  - ADRs:
+      - Overview: adr/README.md
+      - "0001 · Sync-hook Job": adr/0001-argocd-sync-hook-job.md
+      - "0002 · Ledger on a PVC": adr/0002-state-ledger-on-pvc.md
+      - "0003 · Discord notifications": adr/0003-discord-webhook-notifications.md
+      - "0004 · Helm chart": adr/0004-ship-runtime-as-helm-chart.md
+      - "0005 · Polling first": adr/0005-sync-trigger-polling-first.md

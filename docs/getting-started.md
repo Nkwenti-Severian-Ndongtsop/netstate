@@ -16,6 +16,21 @@ export PATH="$PWD/target/release:$PATH"
 The result is a single `netstate` binary (Linux/macOS/Windows), no runtime
 dependencies.
 
+!!! tip "Prefer containers?"
+    The repo's `Dockerfile` produces a **7.93 MB** `scratch` image containing
+    only the static binary. Build it and mount your config at `/config` (the
+    image's working directory):
+
+    ```sh
+    docker build -t netstate:local .
+    docker run --rm \
+      -e NETBIRD_API_TOKEN \
+      -v "$PWD:/config" \
+      netstate:local plan
+    ```
+
+    See [Kubernetes & Helm](kubernetes.md) for running it in a cluster.
+
 ## 2. Create an API token
 
 In the NetBird dashboard (*Account → Personal access tokens*), create a token.

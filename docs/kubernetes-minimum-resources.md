@@ -86,6 +86,7 @@ Never commit real values — pass them at install time.
 | Check | Result |
 |---|---|
 | Chart installs (`helm install`) | ✅ deployed, revision 2 |
+| **Image built from the repo `Dockerfile`** (musl + `scratch`) | ✅ 7.93 MB; Job pod `imageID` matched the build's config digest |
 | Sync-hook Job runs `apply --json` | ✅ succeeded, 5 resources analyzed |
 | PVC persists the ledger across runs | ✅ 5 `pending` entries, 1 event each |
 | Discord notification **enabled + configured** | ✅ logged every run |

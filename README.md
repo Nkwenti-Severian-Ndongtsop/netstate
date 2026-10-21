@@ -34,8 +34,9 @@ A full walkthrough lives in [docs/getting-started.md](docs/getting-started.md).
 | [Config reference](docs/config-reference.md) | `server.yaml` and `netstate.config.json` schema |
 | [CLI reference](docs/cli-reference.md) | Every command, flag, exit code, and JSON shape |
 | [Concepts](docs/concepts.md) | Declared vs live, the ledger, decisions, and drift detection |
-| [Architecture](architecture.md) | Design and module map |
-| [Roadmap](roadmap.md) | Version plan |
+| [Architecture](docs/architecture.md) | Design and module map |
+| [Roadmap](docs/roadmap.md) | Version plan |
+| [Documentation site](https://nkwenti-severian-ndongtsop.github.io/netstate/) | Rendered MkDocs site (coming soon) |
 | [K8s minimum resources](docs/kubernetes-minimum-resources.md) | Cluster size, image, pod resources, PVC, benchmarks |
 | [ADRs](docs/adr/README.md) | Architecture Decision Records |
 

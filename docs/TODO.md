@@ -27,6 +27,12 @@ are recorded in [ADRs](adr/README.md).
 - [x] **On-cluster test (local k3s, real NetBird + Discord): all green.** See
       `docs/kubernetes-minimum-resources.md` §6 for the verified checklist and
       benchmarks.
+- [x] **Dockerfile image verified on-cluster**: built `netstate:musl`
+      (7.93 MB, musl + `scratch`), imported into k3s, and the Helm Job's pod
+      `imageID` matched the build's config digest.
+- [x] **MkDocs documentation site**: Material theme, full navigation
+      (getting started → config/CLI → deployment → ADRs), Mermaid diagrams, and
+      a GitHub Pages workflow (`.github/workflows/docs.yml`).
 
 ## Next (in order)
 
@@ -44,11 +50,12 @@ are recorded in [ADRs](adr/README.md).
    - The chart + reconcile were tested directly via Helm; next is wiring the
      ArgoCD Application to monitor a config repo and drive the Sync-hook Job.
 
-3. **Final documentation pass.**
-   - Choose a documentation tool for the site (user wants colors similar to
-     **NetBird / NetState** branding).
-   - Document everything built so far (CLI, engine, Discord, deployment,
-     release flow).
+3. **Documentation polish.**
+   - The site is set up with **MkDocs Material** (`mkdocs.yml`) and a GitHub
+     Pages workflow; enable Pages (Settings → Pages → GitHub Actions) to publish.
+   - Finish the branding pass (palette currently deep orange/cyan to match the
+     NetState banner) and review the new Kubernetes/Helm + Notifications pages.
+   - Document the release flow once the pipeline exists.
 
 4. **Optional, later.**
    - `--fail-on-pending` as the hard CI gate in the Job args (currently the

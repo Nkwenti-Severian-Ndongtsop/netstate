@@ -29,3 +29,6 @@ target
 # netstate runtime ledger (contains live org drift state)
 state.json
 *.state.json
+
+# MkDocs build output
+site/
