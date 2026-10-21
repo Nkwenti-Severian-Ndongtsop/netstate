@@ -87,12 +87,12 @@ Never commit real values — pass them at install time.
 |---|---|
 | Chart installs (`helm install`) | ✅ deployed, revision 2 |
 | **Image built from the repo `Dockerfile`** (musl + `scratch`) | ✅ 7.93 MB; Job pod `imageID` matched the build's config digest |
-| Sync-hook Job runs `apply --json` | ✅ succeeded, 5 resources analyzed |
+| Sync-hook Job runs `apply` | ✅ succeeded, 5 resources analyzed |
 | PVC persists the ledger across runs | ✅ 5 `pending` entries, 1 event each |
 | Discord notification **enabled + configured** | ✅ logged every run |
 | Discord notification **sent** | ✅ `webhook notification delivered` |
 | **Dedup** (re-run → no duplicate alert) | ✅ `no new pending changes to report` |
-| `--json` logs stay clean (no banner) | ✅ only INFO + JSON |
+| Job logs show the banner + human summary | ✅ |
 
 Real notification log lines from the reconcile Job:
 

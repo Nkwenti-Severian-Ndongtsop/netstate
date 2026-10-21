@@ -83,7 +83,9 @@ persistence:
 
 # Sync-hook Job behavior.
 job:
-  # Extra args passed to `netstate` after "apply --json".
+  # Extra args passed to `netstate` after "apply".
+  # Add "--json" here for machine-readable output (suppresses the banner):
+  #   extraArgs: ["--json"]
   # Uncomment to fail the sync while any manual change is pending:
   #   extraArgs: ["--fail-on-pending"]
   extraArgs: []

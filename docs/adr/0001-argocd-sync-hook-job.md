@@ -27,7 +27,7 @@ built-in mechanism — **Sync hooks** — to run a Job as part of every sync.
 Deploy `netstate apply` as an **ArgoCD Sync-hook Job**. The netstate config is
 a **ConfigMap** managed by an ArgoCD Application; whenever ArgoCD syncs the
 Application (i.e. whenever the config changes), it runs the Sync-hook Job,
-which executes `netstate apply --json`.
+which executes `netstate apply`.
 
 - Reconciliation is **event-driven**: it happens on config change, not on a
   timer.

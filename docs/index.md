@@ -36,7 +36,7 @@ flowchart LR
 
 1. You declare the desired state in `server.yaml`.
 2. ArgoCD notices the change and syncs the Application.
-3. A short-lived **Job** runs `netstate apply --json`.
+3. A short-lived **Job** runs `netstate apply`.
 4. The Job reconciles NetBird, records decisions in `state.json` on a PVC, and
    alerts Discord when a **new** manual change needs review.
 

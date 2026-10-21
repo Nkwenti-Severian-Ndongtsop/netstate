@@ -22,7 +22,7 @@ flowchart TB
         CM["ConfigMap"]
         SEC["Secret<br/>(NetBird token / Discord)"]
         PVC[("PVC<br/>state.json")]
-        JOB["Sync-hook Job<br/>netstate apply --json"]
+        JOB["Sync-hook Job<br/>netstate apply"]
     end
     NB["NetBird API"]
     D["Discord"]
@@ -44,7 +44,7 @@ The chart creates:
 | `Secret` | `token` (NetBird API) and optional `discord-webhook` |
 | `PersistentVolumeClaim` | The `state.json` review ledger |
 | `ServiceAccount` | Optional; no Kubernetes RBAC is needed |
-| `Job` | The reconcile workload (`apply --json`) |
+| `Job` | The reconcile workload (`apply`) |
 
 All namespaced resources carry `argocd.argoproj.io/sync-wave`: the ConfigMap,
 Secret, and PVC are wave `0`, the Job is wave `1`, so the Job always reads the
@@ -140,15 +140,15 @@ kubectl -n netstate get job,pod
 kubectl -n netstate logs -l app.kubernetes.io/instance=netstate --tail=-1
 ```
 
-A successful run ends with a JSON summary such as:
+A successful run prints the startup banner, the per-resource result, and a
+summary line such as:
 
-```json
-{
-  "summary": {
-    "added": 0, "in_sync": 2, "deleted": 0, "kept": 0, "pending": 3
-  }
-}
 ```
+apply summary: 0 added, 2 in sync, 0 deleted, 0 kept, 3 pending review
+```
+
+Add `--json` via `job.extraArgs` if you want a machine-readable document
+instead (the banner is then suppressed).
 
 The Job is deleted automatically after `job.ttlSecondsAfterFinished` (default
 300 s).

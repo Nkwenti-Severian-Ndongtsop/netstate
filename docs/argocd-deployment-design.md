@@ -90,7 +90,7 @@ flowchart LR
    or within ~3 minutes via polling.
 4. ArgoCD **syncs** the Application:
    - updates the `netstate-config` ConfigMap,
-   - runs the **Sync-hook Job**, which executes `netstate apply --json`.
+   - runs the **Sync-hook Job**, which executes `netstate apply`.
 5. The Job reconciles NetBird to the new config.
 
 Because the hook Job is idempotent and fast, running it on every sync is safe.
@@ -157,7 +157,7 @@ spec:
       containers:
         - name: netstate
           image: ghcr.io/org/netstate:1.0.0
-          args: ["apply", "--json", "--fail-on-pending"]
+          args: ["apply", "--fail-on-pending"]
           env:
             - name: NETBIRD_API_TOKEN
               valueFrom:
@@ -288,7 +288,8 @@ detection beyond config changes.
 
 ## 7. Observability
 
-- **Logs**: `netstate apply --json` emits structured output; `RUST_LOG`
+- **Logs**: `netstate apply` emits the banner and a human-readable summary; add
+  `--json` for a structured document. `RUST_LOG`
   controls verbosity (`debug`/`trace` for diagnosis).
 - **Sync status**: ArgoCD surfaces sync success/failure in the UI and via
   notifications (Slack/webhook) — the `--fail-on-pending` failure is visible

@@ -60,7 +60,7 @@ are recorded in [ADRs](adr/README.md).
 
 4. **Optional, later.**
    - `--fail-on-pending` as the hard CI gate in the Job args (currently the
-     Job runs plain `apply --json`; pending changes alert via Discord instead).
+     Job runs plain `apply`; pending changes alert via Discord instead).
    - Git write-back of the ledger with an `.argocd-ignore`d path (ADR 0002).
    - Kubernetes Operator for continuous drift detection (ADR 0001).
    - Additional notification channels beyond Discord (Slack) (ADR 0003).

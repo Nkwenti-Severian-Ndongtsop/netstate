@@ -58,7 +58,6 @@ spec:
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           args:
             - apply
-            - --json
             {{- range .Values.job.extraArgs }}
             - {{ . | quote }}
             {{- end }}
