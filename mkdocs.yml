@@ -8,6 +8,7 @@ copyright: NetState is open source. Built with MkDocs Material.
 
 theme:
   name: material
+  custom_dir: overrides
   language: en
   logo: assets/logo.svg
   favicon: assets/favicon.svg
