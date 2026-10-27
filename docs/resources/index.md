@@ -7,7 +7,8 @@ YAML reference for each one.
 | --- | --- | --- | --- |
 | Group | Yes | `groups:` | A named collection of peers. |
 | Peer | No, read-only | `peers:` | A device enrolled in NetBird. |
-| Policy | Yes | `policies:` | A firewall rule set that references groups. |
+| Policy | Yes | `policies:` | A firewall rule set that references groups and posture checks. |
+| Posture check | Yes | `posture_checks:` | Device conditions a policy can require for its source groups. |
 
 ## Dependency order
 
@@ -15,10 +16,13 @@ YAML reference for each one.
 flowchart LR
     P["peers"] --> G["groups"]
     G --> R["policies"]
+    C["posture checks"] --> R
 ```
 
 - A group can only reference peers that are declared under `peers:`.
 - A policy can only reference groups that are declared under `groups:`.
+- A policy can only reference posture checks that are declared under
+  `posture_checks:`.
 - NetState validates the whole graph before it calls the NetBird API.
 
 ## How to read these pages
@@ -78,6 +82,8 @@ policies:
   - name: allow-ssh
     description: SSH from admins to production
     enabled: true
+    source_posture_checks:
+      - corporate-devices
     rules:
       - name: ssh
         action: accept
@@ -85,6 +91,13 @@ policies:
         ports: ["22"]
         sources: [admins]
         destinations: [prod-servers]
+
+posture_checks:
+  - name: corporate-devices
+    description: Corporate devices only
+    checks:
+      nb_version_check:
+        min_version: "0.28.0"
 ```
 
 ## Pages
@@ -92,3 +105,4 @@ policies:
 - [Groups](groups.md): fields, membership, and examples.
 - [Peers](peers.md): read-only peers and duplicate-name handling.
 - [Policies](policies.md): policies, rules, protocols, ports, and examples.
+- [Posture checks](posture-checks.md): device conditions and policy references.

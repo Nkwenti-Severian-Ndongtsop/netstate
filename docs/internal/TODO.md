@@ -13,7 +13,7 @@ are recorded in [ADRs](../../adr/README.md).
       errors (401/403/404/409/422/429), idempotent delete-of-missing.
 - [x] `RUST_LOG` debug/trace instrumentation; `--json` mode skips the banner so
       machine/Job logs stay clean.
-- [x] `scripts/ci-check.sh` local CI mirror; 172 tests green.
+- [x] `scripts/ci-check.sh` local CI mirror; 188 tests green.
 - [x] Static, musl, 7.9 MB Docker image (scratch runtime).
 - [x] **Discord notifications** for newly-staged pending manual changes
       (`notifications.discord.webhookUrl` + `NETSTATE_DISCORD_WEBHOOK` env;
@@ -33,6 +33,13 @@ are recorded in [ADRs](../../adr/README.md).
 - [x] **MkDocs documentation site**: Material theme, full navigation
       (getting started → config/CLI → deployment → ADRs), Mermaid diagrams, and
       a GitHub Pages workflow (`.github/workflows/docs.yml`).
+- [x] **Posture checks** (`posture_checks`): every NetBird check type (client
+      version, OS version, geo location, network range, process, certificate),
+      validation, policy `source_posture_checks` references, tests, and a live
+      create/verify/delete cycle against the real org.
+- [x] **Modular engine**: `engine/apply/` and `engine/diff/` are split into
+      per-resource modules with a shared `Applier` / `WriteOp` layer. Adding a
+      resource is now a self-contained module plus one registration line.
 
 ## Next (in order)
 
@@ -58,7 +65,11 @@ are recorded in [ADRs](../../adr/README.md).
      NetState banner) and review the new Kubernetes/Helm + Notifications pages.
    - Document the release flow once the pipeline exists.
 
-4. **Optional, later.**
+4. **Next resource: Networks.**
+   - NetBird deprecates the older routes API in favor of networks. Add a
+     `network` resource next, then DNS nameservers and setup keys.
+
+5. **Optional, later.**
    - `--fail-on-pending` as the hard CI gate in the Job args (currently the
      Job runs plain `apply`; pending changes alert via Discord instead).
    - Git write-back of the ledger with an `.argocd-ignore`d path (ADR 0002).
@@ -69,7 +80,7 @@ are recorded in [ADRs](../../adr/README.md).
 
 ```sh
 ./scripts/ci-check.sh            # mirrors CI: fmt, clippy, test, e2e, audit
-cargo test                       # full suite (172 tests at last count)
+cargo test                       # full suite (188 tests at last count)
 cargo clippy --all-targets --all-features
 cargo fmt -- --check
 helm lint charts/netstate        # chart sanity

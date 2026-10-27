@@ -201,6 +201,7 @@ fn declared_policy(name: &str, enabled: bool, rules: Vec<Rule>) -> Policy {
         enabled,
         rules,
         source_file: None,
+        source_posture_checks: vec![],
     }
 }
 
@@ -232,6 +233,7 @@ fn live_policy(id: &str, name: &str, enabled: bool, drop: bool, protocol: &str) 
                 name: "prod".into(),
             }],
         }],
+        source_posture_checks: vec![],
     }
 }
 
@@ -243,6 +245,7 @@ fn classifies_policy_sync_and_manual_new() {
             live_policy("p1", "allow-web", true, false, "tcp"),
             live_policy("p2", "rogue-policy", true, false, "all"),
         ],
+        None,
         &Ledger::default(),
     );
 
@@ -268,6 +271,7 @@ fn policy_drift_is_manual_modified() {
     let statuses = classify_policies(
         &[declared_policy("allow-web", true, vec![rule("web")])],
         &[live],
+        None,
         &Ledger::default(),
     );
 
@@ -294,6 +298,7 @@ fn declared_policy_not_live_is_declared_new() {
     let statuses = classify_policies(
         &[declared_policy("allow-web", true, vec![rule("web")])],
         &[],
+        None,
         &Ledger::default(),
     );
     assert_eq!(
@@ -322,6 +327,7 @@ fn applied_policy_deleted_live_is_manual_deleted() {
     let statuses = classify_policies(
         &[declared_policy("allow-web", true, vec![rule("web")])],
         &[],
+        None,
         &ledger,
     );
     assert_eq!(
@@ -362,6 +368,7 @@ fn live_single_port_range_and_double_port_string_are_equal() {
                 name: "prod".into(),
             }],
         }],
+        source_posture_checks: vec![],
     };
 
     let mut r = rule("web");
@@ -370,7 +377,7 @@ fn live_single_port_range_and_double_port_string_are_equal() {
 
     assert!(policy_specs_equal(
         &declared_policy_spec(&declared_policy("allow", true, vec![r])),
-        &live_policy_spec(&live)
+        &live_policy_spec(&live, None)
     ));
 }
 

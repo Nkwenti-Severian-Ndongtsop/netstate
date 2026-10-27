@@ -45,6 +45,7 @@ fn policy(name: &str, rules: Vec<Rule>) -> Policy {
         enabled: true,
         rules,
         source_file: None,
+        source_posture_checks: vec![],
     }
 }
 
@@ -54,6 +55,7 @@ fn empty_config_validates() {
         groups: vec![],
         peers: vec![],
         policies: vec![],
+        posture_checks: vec![],
     };
     assert!(validate_declarations(&cfg).is_ok());
 }
@@ -64,6 +66,7 @@ fn resolved_membership_validates() {
         groups: vec![group("prod", &["web-01", "web-02"])],
         peers: vec![peer("web-01"), peer("web-02")],
         policies: vec![],
+        posture_checks: vec![],
     };
     assert!(validate_declarations(&cfg).is_ok());
 }
@@ -74,6 +77,7 @@ fn unresolved_peer_reference_fails() {
         groups: vec![group("prod", &["web-01"])],
         peers: vec![],
         policies: vec![],
+        posture_checks: vec![],
     };
     let err = validate_declarations(&cfg).unwrap_err();
     assert!(matches!(
@@ -96,6 +100,7 @@ fn duplicate_peer_name_fails() {
         groups: vec![],
         peers: vec![peer("web-01"), peer("web-01")],
         policies: vec![],
+        posture_checks: vec![],
     };
     let err = validate_declarations(&cfg).unwrap_err();
     assert!(matches!(
@@ -111,6 +116,7 @@ fn duplicate_group_member_fails() {
         groups: vec![group("prod", &["web-01", "web-01"])],
         peers: vec![peer("web-01")],
         policies: vec![],
+        posture_checks: vec![],
     };
     let err = validate_declarations(&cfg).unwrap_err();
     assert!(matches!(
@@ -127,6 +133,7 @@ fn lenient_peer_reference_name_is_accepted() {
         groups: vec![group("prod", &["has space"])],
         peers: vec![peer("has space")],
         policies: vec![],
+        posture_checks: vec![],
     };
     assert!(validate_declarations(&cfg).is_ok());
 }
@@ -140,6 +147,7 @@ fn valid_policy_references_validate() {
             "allow-ssh",
             vec![rule("ssh", &["admins"], &["prod"])],
         )],
+        posture_checks: vec![],
     };
     assert!(validate_declarations(&cfg).is_ok());
 }
@@ -153,6 +161,7 @@ fn unresolved_policy_group_reference_fails() {
             "allow-ssh",
             vec![rule("ssh", &["admins"], &["prod"])],
         )],
+        posture_checks: vec![],
     };
     let err = validate_declarations(&cfg).unwrap_err();
     assert!(matches!(

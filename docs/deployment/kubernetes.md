@@ -120,7 +120,7 @@ for the NetBird resources.
 
 | Value | Type | Default | Description |
 | --- | --- | --- | --- |
-| `toolConfig.resources` | list | `["group", "policy"]` | Managed resource kinds. |
+| `toolConfig.resources` | list | `["group", "policy"]` | Managed resource kinds. Add `"posture_check"` to manage posture checks. |
 | `toolConfig.manualChanges.mode` | string | `review` | `review` or `reject`. |
 | `toolConfig.netbird.managementUrl` | string | `""` | Empty means `https://api.netbird.io`. |
 | `toolConfig.stateFile` | string | `/state/state.json` | Ledger path inside the container. |

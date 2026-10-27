@@ -90,6 +90,7 @@ nav:
       - Groups: resources/groups.md
       - Peers: resources/peers.md
       - Policies: resources/policies.md
+      - Posture checks: resources/posture-checks.md
   - CLI reference: cli-reference.md
   - Deployment:
       - Overview: deployment/index.md

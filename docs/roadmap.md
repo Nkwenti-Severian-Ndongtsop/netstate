@@ -5,15 +5,15 @@ what is deliberately out of scope for now.
 
 ## Current release
 
-**v0.1.1** is the current release. It includes the TLS advisory fixes and the
-release pipeline.
+**v0.1.1** is the current release. Posture checks are implemented and will ship
+in the next release.
 
 ## Shipped
 
 ### Core
 
 - `validate`, `plan`, `apply`, `review`, `history`, and `ping` commands.
-- Groups, peer membership, and policies.
+- Groups, peer membership, policies, and posture checks.
 - A review ledger that records manual changes and human decisions.
 - Dependency validation before any API call.
 - Idempotent apply with bounded concurrency.
@@ -61,19 +61,23 @@ every change.
 
 ## Later
 
+- **Networks.** The next resource after posture checks. NetBird deprecates the
+  older routes API in favor of networks, so NetState will target networks.
+- **DNS nameservers.** Manage nameserver groups and DNS settings.
+- **Setup keys.** Enrollment tokens, treated carefully because they are
+  security-sensitive.
 - **Git write-back for the ledger.** Store `state.json` in git while excluding
   it from ArgoCD syncs, so decisions are versioned without a sync loop.
 - **A Kubernetes operator.** Watch a custom resource and reconcile continuously,
   instead of only on config changes.
 - **More notification channels.** Slack is the next likely channel.
-- **More resource kinds.** Routes, DNS and nameservers, setup keys, and posture
-  checks.
 - **Richer plan output.** A format designed for pull request comments.
 
 ## Version history
 
 | Version | Highlights |
 | --- | --- |
+| next | Posture checks, policy posture references, modular per-resource engine. |
 | `0.1.1` | TLS advisory fixes, release pipeline, documentation site. |
 | `0.1.0` | First public release: groups, peers, policies, ledger, Discord, Helm chart. |
 

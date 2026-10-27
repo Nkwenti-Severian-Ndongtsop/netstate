@@ -3,11 +3,17 @@ use std::collections::HashMap;
 use crate::api::client::NetBirdClient;
 use crate::config::server::ServerConfig;
 use crate::config::tool::ToolConfig;
-use crate::engine::diff::{classify_groups, classify_policies, ResourceStatus};
-use crate::engine::state::{
-    now_epoch_secs, policy_spec_hash, Decision, HistoryEvent, Ledger, Origin,
+use crate::engine::diff::{
+    classify_groups, classify_policies, classify_posture_checks, ResourceStatus,
 };
-use crate::engine::{dependency, kinds::KIND_GROUP, kinds::KIND_POLICY};
+use crate::engine::state::{
+    now_epoch_secs, policy_spec_hash, posture_check_spec_hash, Decision, HistoryEvent, Ledger,
+    Origin,
+};
+use crate::engine::{
+    dependency,
+    kinds::{KIND_GROUP, KIND_POLICY, KIND_POSTURE_CHECK},
+};
 use crate::errors::NetstateError;
 use crate::resources::policy::declared_policy_spec;
 
@@ -24,6 +30,13 @@ pub struct Scan {
     pub peer_id_by_name: HashMap<String, String>,
     /// Live policy name → API id, for reconciling policies.
     pub policy_id_by_name: HashMap<String, String>,
+    /// Live posture check name → API id, for policy source references.
+    pub posture_check_id_by_name: HashMap<String, String>,
+    /// Live policy name → posture check ids. Used to preserve references when
+    /// posture checks are out of the managed scope.
+    pub live_policy_posture_checks: HashMap<String, Vec<String>>,
+    /// Whether posture checks are in the tool's managed scope.
+    pub posture_checks_managed: bool,
     /// Manual changes newly staged as `pending` by this analysis. Empty on a
     /// re-run that discovers no fresh drift. Drives out-of-band notifications
     /// so a given change alerts exactly once.
@@ -60,19 +73,42 @@ pub async fn scan(
 ) -> Result<Scan, NetstateError> {
     let group_enabled = scope_enabled(tool, KIND_GROUP);
     let policy_enabled = scope_enabled(tool, KIND_POLICY);
+    let posture_check_enabled = scope_enabled(tool, KIND_POSTURE_CHECK);
 
-    if !group_enabled && !policy_enabled {
+    if !group_enabled && !policy_enabled && !posture_check_enabled {
         tracing::info!(
-            "no resource kinds are in scope (add \"group\" and/or \"policy\" \
-             to the tool config's resources list to enable reconciliation)"
+            "no resource kinds are in scope (add \"group\", \"policy\", and/or \
+             \"posture_check\" to the tool config's resources list to enable \
+             reconciliation)"
         );
         return Ok(Scan {
             statuses: Vec::new(),
             group_id_by_name: HashMap::new(),
             peer_id_by_name: HashMap::new(),
             policy_id_by_name: HashMap::new(),
+            posture_check_id_by_name: HashMap::new(),
+            live_policy_posture_checks: HashMap::new(),
+            posture_checks_managed: posture_check_enabled,
             new_pending: Vec::new(),
         });
+    }
+
+    // A policy can only reference posture checks when NetState is allowed to
+    // manage them. Failing here is clearer than silently preserving or
+    // clearing the references.
+    if !posture_check_enabled {
+        if let Some(policy) = server
+            .policies
+            .iter()
+            .find(|p| !p.source_posture_checks.is_empty())
+        {
+            return Err(NetstateError::Unreconcilable(format!(
+                "policy '{}' declares source_posture_checks, but \"posture_check\" \
+                 is not in the tool config's resources list. Add \"posture_check\" \
+                 to resources, or remove the policy's posture check references.",
+                policy.name
+            )));
+        }
     }
 
     // Fail fast, before any network call, if the declaration is invalid.
@@ -85,7 +121,7 @@ pub async fn scan(
     let groups_needed = group_enabled || policy_enabled;
     let peers_needed = group_enabled;
 
-    let (live_groups, live_peers, live_policies) = tokio::try_join!(
+    let (live_groups, live_peers, live_policies, live_posture_checks) = tokio::try_join!(
         async {
             if groups_needed {
                 client.list_groups().await
@@ -107,6 +143,13 @@ pub async fn scan(
                 Ok(Vec::new())
             }
         },
+        async {
+            if posture_check_enabled {
+                client.list_posture_checks().await
+            } else {
+                Ok(Vec::new())
+            }
+        },
     )?;
 
     let group_id_by_name: HashMap<String, String> = live_groups
@@ -122,6 +165,21 @@ pub async fn scan(
     let policy_id_by_name: HashMap<String, String> = live_policies
         .iter()
         .map(|p| (p.name.clone(), p.id.clone()))
+        .collect();
+
+    let posture_check_id_by_name: HashMap<String, String> = live_posture_checks
+        .iter()
+        .map(|c| (c.name.clone(), c.id.clone()))
+        .collect();
+
+    let posture_check_names_by_id: HashMap<String, String> = live_posture_checks
+        .iter()
+        .map(|c| (c.id.clone(), c.name.clone()))
+        .collect();
+
+    let live_policy_posture_checks: HashMap<String, Vec<String>> = live_policies
+        .iter()
+        .map(|p| (p.name.clone(), p.source_posture_checks.clone()))
         .collect();
 
     // Live group membership: group name → sorted member peer names. Built by
@@ -193,6 +251,13 @@ pub async fn scan(
     }
 
     let mut statuses: Vec<ResourceStatus> = Vec::new();
+    if posture_check_enabled {
+        statuses.extend(classify_posture_checks(
+            &server.posture_checks,
+            &live_posture_checks,
+            ledger,
+        ));
+    }
     if group_enabled {
         statuses.extend(classify_groups(
             &server.groups,
@@ -202,7 +267,17 @@ pub async fn scan(
         ));
     }
     if policy_enabled {
-        statuses.extend(classify_policies(&server.policies, &live_policies, ledger));
+        let posture_names = if posture_check_enabled {
+            Some(&posture_check_names_by_id)
+        } else {
+            None
+        };
+        statuses.extend(classify_policies(
+            &server.policies,
+            &live_policies,
+            posture_names,
+            ledger,
+        ));
     }
 
     let new_pending = stage_ledger(server, &statuses, ledger);
@@ -212,6 +287,9 @@ pub async fn scan(
         group_id_by_name,
         peer_id_by_name,
         policy_id_by_name,
+        posture_check_id_by_name,
+        live_policy_posture_checks,
+        posture_checks_managed: posture_check_enabled,
         new_pending,
     })
 }
@@ -253,6 +331,19 @@ pub fn stage_ledger(
         entry.declared_hash = Some(hash.clone());
 
         if is_in_sync(statuses, KIND_POLICY, &policy.name) {
+            entry.applied_hash = Some(hash);
+            entry.origin = Origin::Declared;
+            entry.decision = Decision::Applied;
+        }
+    }
+
+    for check in &server.posture_checks {
+        let key = Ledger::key(KIND_POSTURE_CHECK, &check.name);
+        let hash = posture_check_spec_hash(&check.checks);
+        let entry = ledger.entry_mut_or_default(&key);
+        entry.declared_hash = Some(hash.clone());
+
+        if is_in_sync(statuses, KIND_POSTURE_CHECK, &check.name) {
             entry.applied_hash = Some(hash);
             entry.origin = Origin::Declared;
             entry.decision = Decision::Applied;

@@ -26,6 +26,7 @@ fn policy(name: &str, rules: Vec<Rule>) -> Policy {
         enabled: true,
         rules,
         source_file: None,
+        source_posture_checks: vec![],
     }
 }
 

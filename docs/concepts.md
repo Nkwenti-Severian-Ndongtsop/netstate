@@ -26,19 +26,21 @@ flowchart LR
 
 ## Resource kinds
 
-NetState works with three kinds of resources:
+NetState works with four kinds of resources:
 
 | Kind | Managed by NetState | What it represents |
 | --- | --- | --- |
 | `group` | Yes | A named collection of peers. |
 | `peer` | No, read-only | A device enrolled in NetBird. |
-| `policy` | Yes | A firewall rule set that references groups. |
+| `policy` | Yes | A firewall rule set that references groups and posture checks. |
+| `posture_check` | Yes | Device conditions that a policy can require. |
 
 Peers must already exist. NetState reads them and reconciles which groups they
 belong to, but it never creates, renames, or deletes a peer.
 
-Groups and policies are managed. NetState creates missing ones, restores their
-declared configuration, and removes manual groups when you ask it to.
+Groups, policies, and posture checks are managed. NetState creates missing ones,
+restores their declared configuration, and removes manual groups when you ask it
+to.
 
 ## How a resource is classified
 

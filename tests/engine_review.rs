@@ -155,3 +155,37 @@ fn review_unknown_kind_is_an_error() {
     let err = review(&store, &["peer/x".to_string()], &[], false, false).unwrap_err();
     assert!(matches!(err, NetstateError::Internal(_)));
 }
+
+#[test]
+fn review_resolves_kind_qualified_posture_check() {
+    let dir = tempfile::TempDir::new().unwrap();
+    let store = StateStore::new(dir.path().join("state.json"));
+    let mut ledger = Ledger::default();
+    ledger.resources.insert(
+        Ledger::key("posture_check", "corporate"),
+        Entry {
+            decision: Decision::Pending,
+            ..Entry::new()
+        },
+    );
+    store.save(&ledger).unwrap();
+
+    let report = review(
+        &store,
+        &[],
+        &["posture_check/corporate".to_string()],
+        false,
+        false,
+    )
+    .unwrap();
+    assert_eq!(report.resolved, 1);
+
+    let reloaded = store.load().unwrap();
+    assert_eq!(
+        reloaded
+            .entry(&Ledger::key("posture_check", "corporate"))
+            .unwrap()
+            .decision,
+        Decision::Discard
+    );
+}

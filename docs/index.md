@@ -3,9 +3,9 @@
 
 # NetState
 
-Keep your NetBird groups, peer membership, and access policies in sync with
-YAML in git. Dashboard changes become reviewable events instead of silent
-surprises.
+Keep your NetBird groups, peer membership, access policies, and posture checks
+in sync with YAML in git. Dashboard changes become reviewable events instead of
+silent surprises.
 
 [Get started](getting-started.md){ .md-button .md-button--primary }
 [Deploy with Helm](deployment/kubernetes.md){ .md-button }

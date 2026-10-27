@@ -15,7 +15,7 @@ of silent surprises.
 
 ## What it does
 
-- Declare `groups`, `peers`, and `policies` as plain YAML.
+- Declare `groups`, `peers`, `policies`, and `posture_checks` as plain YAML.
 - Run `netstate apply` to reconcile NetBird with that declaration.
 - Detect dashboard changes, record them in a ledger, and stage them as `pending`
   for an explicit `keep` or `discard` decision.
@@ -60,7 +60,7 @@ chart, notifications, and troubleshooting.
 | Install and run my first reconcile | [Getting started](docs/getting-started.md) |
 | Understand declared state, drift, and the ledger | [Concepts](docs/concepts.md) |
 | Write `server.yaml` and `netstate.config.json` | [Configuration](docs/configuration/index.md) |
-| Look up every group, peer, or policy field | [Resource reference](docs/resources/index.md) |
+| Look up every group, peer, policy, or posture check field | [Resource reference](docs/resources/index.md) |
 | Find a command, flag, or exit code | [CLI reference](docs/cli-reference.md) |
 | Deploy with Helm and ArgoCD | [Kubernetes and Helm](docs/deployment/kubernetes.md) |
 | Get Discord alerts | [Notifications](docs/deployment/notifications.md) |
@@ -84,6 +84,9 @@ mkdocs serve
   applies only the first rule of a policy
   ([netbirdio/netbird#3583](https://github.com/netbirdio/netbird/issues/3583)),
   so NetState validates exactly one rule per policy.
+- **Posture checks.** Reusable device conditions (client version, OS version,
+  location, network range, running process, or certificate) that policies can
+  require for their source groups.
 - **Ledger.** `state.json` records origin, decision, and history for every
   resource. Inspect it with `netstate history`.
 - **Notifications.** New pending manual changes can be posted to a Discord

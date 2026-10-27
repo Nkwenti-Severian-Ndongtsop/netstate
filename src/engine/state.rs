@@ -6,6 +6,7 @@ use sha2::Digest;
 
 use crate::errors::NetstateError;
 use crate::resources::policy::PolicySpec;
+use crate::resources::posture_check::PostureChecks;
 
 /// Version of the on-disk ledger format.
 pub const STATE_VERSION: u32 = 1;
@@ -37,6 +38,15 @@ pub fn group_spec_hash(name: &str, peers: &[String]) -> String {
 /// Canonical hash for a policy's declared/live spec.
 pub fn policy_spec_hash(spec: &PolicySpec) -> String {
     spec_hash(spec)
+}
+
+/// Canonical hash for a posture check's conditions.
+///
+/// Order-insensitive lists (locations, ranges, processes, certificates) are
+/// sorted first, because the API may return them in a different order than we
+/// sent them.
+pub fn posture_check_spec_hash(checks: &PostureChecks) -> String {
+    spec_hash(&checks.canonicalized())
 }
 
 pub fn hex_encode(bytes: &[u8]) -> String {

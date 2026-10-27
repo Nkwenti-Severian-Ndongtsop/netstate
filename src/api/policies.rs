@@ -63,6 +63,8 @@ pub struct PolicyDto {
     #[serde(default)]
     pub enabled: bool,
     #[serde(default, deserialize_with = "de_vec_or_empty")]
+    pub source_posture_checks: Vec<String>,
+    #[serde(default, deserialize_with = "de_vec_or_empty")]
     pub rules: Vec<PolicyRuleDto>,
 }
 

@@ -51,7 +51,8 @@ flowchart TD
 
 1. **Load and validate.** Parse the config and check the whole graph. No network
    calls happen until validation passes.
-2. **Fetch live state.** Read groups, peers, and policies in parallel.
+2. **Fetch live state.** Read groups, peers, policies, and posture checks in
+   parallel.
 3. **Classify.** Compare declared and live state. Each resource becomes in sync,
    declared new, manual new, manual modified, or manual deleted.
 4. **Stage.** Record new manual changes as `pending` in the ledger.
@@ -64,9 +65,9 @@ exactly the same way.
 
 ## Ordering and concurrency
 
-Groups are reconciled before policies, because policies reference groups.
-Within each kind, NetState plans every resource first, runs the writes with a
-bounded concurrency of eight, and then commits the ledger.
+Posture checks and groups are reconciled before policies, because policies
+reference both. Within each kind, NetState plans every resource first, runs the
+writes with a bounded concurrency of eight, and then commits the ledger.
 
 If a write fails, the batch is abandoned and the ledger is not updated. You
 never get a ledger that claims a write succeeded when it did not.

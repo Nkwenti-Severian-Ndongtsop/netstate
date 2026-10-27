@@ -3,6 +3,7 @@ pub mod group;
 pub mod names;
 pub mod peer;
 pub mod policy;
+pub mod posture_check;
 
 use crate::resources::errors::ResourceError;
 
@@ -12,6 +13,7 @@ use crate::resources::errors::ResourceError;
 pub const KIND_GROUP: &str = "group";
 pub const KIND_PEER: &str = "peer";
 pub const KIND_POLICY: &str = "policy";
+pub const KIND_POSTURE_CHECK: &str = "posture_check";
 
 /// Common surface for every declarable NetBird resource.
 ///

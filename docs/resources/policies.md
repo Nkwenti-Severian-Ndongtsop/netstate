@@ -41,6 +41,7 @@ policies:
 | `name` | string | <span class="ns-pill ns-pill--required">required</span> | none | Policy name. Must be non-empty and unique among policies. |
 | `description` | string | <span class="ns-pill ns-pill--optional">optional</span> | `""` | Human description. |
 | `enabled` | boolean | <span class="ns-pill ns-pill--optional">optional</span> | `true` | Turns the whole policy on or off. |
+| `source_posture_checks` | list of strings | <span class="ns-pill ns-pill--optional">optional</span> | `[]` | Posture check names applied to the policy's source groups. |
 | `rules` | list | <span class="ns-pill ns-pill--required">required</span> | none | Exactly one rule. |
 
 ### `name`
@@ -70,6 +71,31 @@ policies:
 ```
 
 The default is `true`.
+
+### `source_posture_checks`
+
+<span class="ns-pill ns-pill--optional">optional</span>
+
+Posture check names applied to the policy's source groups. Every name must be
+declared under `posture_checks:`, and `"posture_check"` must be in the tool
+config's `resources` list.
+
+```yaml
+policies:
+  - name: allow-ssh
+    source_posture_checks:
+      - corporate-devices
+    rules:
+      - name: ssh
+        action: accept
+        protocol: tcp
+        ports: ["22"]
+        sources: [admins]
+        destinations: [prod-servers]
+```
+
+All referenced posture checks must pass for the source peer to be allowed. See
+[Posture checks](posture-checks.md) for the full field reference.
 
 ### `rules`
 
@@ -319,6 +345,9 @@ A manual-new policy is deleted only by an explicit
 - `sources` and `destinations` must each contain at least one group.
 - Group names in a rule must not be duplicated.
 - Every referenced group must be declared.
+- Every `source_posture_checks` name must be declared under `posture_checks:`.
+- `"posture_check"` must be in the tool config's `resources` list when a policy
+  declares `source_posture_checks`.
 
 ## Common mistakes
 
@@ -364,6 +393,17 @@ Add the group under `groups:`.
 
 Use one form. They mean the same thing, but they cannot be combined in a single
 rule.
+
+### Referencing an undeclared posture check
+
+```yaml
+source_posture_checks: [corporate-devices]
+# posture_checks:
+#   - name: corporate-devices  # missing
+```
+
+Add the posture check under `posture_checks:` and include `"posture_check"` in
+the tool config's `resources` list. See [Posture checks](posture-checks.md).
 
 ## CLI examples
 

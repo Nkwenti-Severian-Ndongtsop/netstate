@@ -12,7 +12,7 @@ netstate --config ./netstate.config.json ./server.yaml plan
 
 ```json
 {
-  "resources": ["group", "policy"],
+  "resources": ["group", "posture_check", "policy"],
   "manualChanges": { "mode": "review" },
   "stateFile": "state.json"
 }
@@ -22,7 +22,7 @@ netstate --config ./netstate.config.json ./server.yaml plan
 
 ```json
 {
-  "resources": ["group", "policy"],
+  "resources": ["group", "posture_check", "policy"],
   "manualChanges": { "mode": "review" },
   "stateFile": "state.json",
   "netbird": {
@@ -45,12 +45,12 @@ netstate --config ./netstate.config.json ./server.yaml plan
 
 **Type:** array of strings  
 **Default:** `[]`  
-**Values:** `"group"`, `"policy"`
+**Values:** `"group"`, `"posture_check"`, `"policy"`
 
 The resource kinds NetState manages.
 
 ```json
-{ "resources": ["group", "policy"] }
+{ "resources": ["group", "posture_check", "policy"] }
 ```
 
 An empty list means NetState manages nothing. This is the default, so you must
@@ -58,7 +58,13 @@ opt in.
 
 Peers are always read-only. NetState reads them to reconcile group membership,
 but it never creates or deletes them. You may include `"peer"` without an error,
-but it has no effect. The recommended value is `["group", "policy"]`.
+but it has no effect.
+
+The recommended value is `["group", "posture_check", "policy"]` when you manage
+posture checks, or `["group", "policy"]` otherwise. A policy that declares
+`source_posture_checks` requires `"posture_check"` in this list. NetState
+refuses to reconcile such a policy without it rather than silently clearing the
+references.
 
 ### `manualChanges.mode`
 

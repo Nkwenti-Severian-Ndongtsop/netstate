@@ -1,6 +1,6 @@
 use std::collections::HashSet;
 
-use super::{KIND_GROUP, KIND_PEER, KIND_POLICY};
+use super::{KIND_GROUP, KIND_PEER, KIND_POLICY, KIND_POSTURE_CHECK};
 use crate::config::server::ServerConfig;
 use crate::errors::NetstateError;
 use crate::resources::errors::ResourceError;
@@ -29,6 +29,7 @@ pub fn validate_declarations(server: &ServerConfig) -> Result<(), NetstateError>
     collect_unique(&server.peers, KIND_PEER)?;
     let group_names = collect_unique(&server.groups, KIND_GROUP)?;
     collect_unique(&server.policies, KIND_POLICY)?;
+    let posture_check_names = collect_unique(&server.posture_checks, KIND_POSTURE_CHECK)?;
 
     for group in &server.groups {
         let mut members = HashSet::new();
@@ -54,6 +55,18 @@ pub fn validate_declarations(server: &ServerConfig) -> Result<(), NetstateError>
     }
 
     for policy in &server.policies {
+        for posture_name in &policy.source_posture_checks {
+            if !posture_check_names.contains(posture_name) {
+                return Err(NetstateError::Resource(
+                    ResourceError::UnresolvedReference {
+                        resource: KIND_POLICY.to_string(),
+                        resource_name: policy.name.clone(),
+                        referenced_kind: KIND_POSTURE_CHECK.to_string(),
+                        referenced_name: posture_name.clone(),
+                    },
+                ));
+            }
+        }
         for rule in &policy.rules {
             for group_name in rule.sources.iter().chain(rule.destinations.iter()) {
                 if !group_names.contains(group_name) {

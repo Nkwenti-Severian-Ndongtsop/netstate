@@ -44,6 +44,7 @@ fn stage_ledger_marks_in_sync_and_pending() {
         groups: vec![group("prod")],
         peers: vec![],
         policies: vec![],
+        posture_checks: vec![],
     };
     let mut ledger = Ledger::default();
 
@@ -84,6 +85,7 @@ fn stage_ledger_does_not_restage_resolved_manual() {
         groups: vec![],
         peers: vec![],
         policies: vec![],
+        posture_checks: vec![],
     };
     let mut ledger = Ledger::default();
     ledger.resources.insert(
@@ -115,6 +117,7 @@ fn stage_ledger_reports_pending_change_only_once() {
         groups: vec![],
         peers: vec![],
         policies: vec![],
+        posture_checks: vec![],
     };
     let mut ledger = Ledger::default();
     let statuses = vec![ResourceStatus::ManualNew {

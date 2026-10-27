@@ -51,6 +51,7 @@ fn declared_policy(name: &str, sources: &[&str]) -> Policy {
             destinations: vec!["all-hosts".to_string()],
         }],
         source_file: None,
+        source_posture_checks: vec![],
     }
 }
 
@@ -59,6 +60,7 @@ fn empty_config() -> ServerConfig {
         groups: vec![],
         peers: vec![],
         policies: vec![],
+        posture_checks: vec![],
     }
 }
 
@@ -193,6 +195,7 @@ async fn manual_deleted_is_restored_after_discard() {
         }],
         peers: vec![],
         policies: vec![],
+        posture_checks: vec![],
     };
     let mut ledger = Ledger::default();
     ledger.resources.insert(
@@ -312,6 +315,7 @@ async fn discarded_membership_drift_restores_declared_members() {
             source_file: None,
         }],
         policies: vec![],
+        posture_checks: vec![],
     };
     let mut ledger = Ledger::default();
     ledger.resources.insert(
@@ -370,6 +374,7 @@ async fn missing_declared_peer_fails_before_apply() {
             source_file: None,
         }],
         policies: vec![],
+        posture_checks: vec![],
     };
     let mut ledger = Ledger::default();
     let client = common::client_for(&server.uri()).await;
@@ -402,6 +407,7 @@ async fn declared_policy_is_created_with_resolved_group_ids() {
         groups: vec![common::group("admins"), common::group("all-hosts")],
         peers: vec![],
         policies: vec![declared_policy("allow-ssh", &["admins"])],
+        posture_checks: vec![],
     };
     let mut ledger = Ledger::default();
     let client = common::client_for(&server.uri()).await;
@@ -472,6 +478,7 @@ async fn policy_created_after_group_created_in_same_run() {
         groups: vec![common::group("admins"), common::group("all-hosts")],
         peers: vec![],
         policies: vec![declared_policy("allow-ssh", &["admins"])],
+        posture_checks: vec![],
     };
     let mut ledger = Ledger::default();
     let client = common::client_for(&server.uri()).await;
@@ -559,6 +566,7 @@ async fn discarded_policy_drift_is_restored_with_put() {
         groups: vec![common::group("admins"), common::group("all-hosts")],
         peers: vec![],
         policies: vec![declared_policy("allow-ssh", &["admins"])],
+        posture_checks: vec![],
     };
     let mut ledger = Ledger::default();
     ledger.resources.insert(
@@ -602,6 +610,7 @@ async fn already_reconciled_apply_makes_no_writes() {
         groups: vec![common::group("admins"), common::group("all-hosts")],
         peers: vec![],
         policies: vec![declared_policy("allow-ssh", &["admins"])],
+        posture_checks: vec![],
     };
     let mut ledger = Ledger::default();
     let client = common::client_for(&server.uri()).await;
@@ -700,6 +709,7 @@ async fn second_apply_after_create_is_a_no_op() {
         groups: vec![common::group("admins"), common::group("all-hosts")],
         peers: vec![],
         policies: vec![declared_policy("allow-ssh", &["admins"])],
+        posture_checks: vec![],
     };
     let mut ledger = Ledger::default();
     let client = common::client_for(&server.uri()).await;
@@ -759,6 +769,7 @@ async fn many_group_creates_batch_in_one_pass() {
         groups: (0..4).map(|n| common::group(&format!("app-{n}"))).collect(),
         peers: vec![],
         policies: vec![],
+        posture_checks: vec![],
     };
     let mut ledger = Ledger::default();
     let client = common::client_for(&server.uri()).await;
@@ -801,6 +812,7 @@ async fn writes_stay_within_concurrency_cap() {
             .collect(),
         peers: vec![],
         policies: vec![],
+        posture_checks: vec![],
     };
     let mut ledger = Ledger::default();
     let client = common::client_for(&server.uri()).await;
@@ -844,6 +856,7 @@ async fn duplicate_peer_names_fail_fast_as_unreconcilable() {
             source_file: None,
         }],
         policies: vec![],
+        posture_checks: vec![],
     };
     let mut ledger = Ledger::default();
 

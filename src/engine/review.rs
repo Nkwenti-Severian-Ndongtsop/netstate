@@ -1,4 +1,4 @@
-use crate::engine::kinds::{KIND_GROUP, KIND_POLICY};
+use crate::engine::kinds::{KIND_GROUP, KIND_POLICY, KIND_POSTURE_CHECK};
 use crate::engine::state::{now_epoch_secs, Decision, HistoryEvent, Ledger, Origin, StateStore};
 use crate::errors::NetstateError;
 
@@ -108,7 +108,7 @@ fn split_key(key: &str) -> (&str, &str) {
 /// bare name `a/b`).
 fn resolve_key(ledger: &Ledger, target: &str) -> Result<String, NetstateError> {
     if let Some((kind, name)) = target.split_once('/') {
-        if kind == KIND_GROUP || kind == KIND_POLICY {
+        if kind == KIND_GROUP || kind == KIND_POLICY || kind == KIND_POSTURE_CHECK {
             let key = Ledger::key(kind, name);
             if ledger.entry(&key).is_none() {
                 return Err(NetstateError::Internal(format!(
@@ -119,7 +119,7 @@ fn resolve_key(ledger: &Ledger, target: &str) -> Result<String, NetstateError> {
         }
     }
 
-    let mut matches: Vec<String> = [KIND_GROUP, KIND_POLICY]
+    let mut matches: Vec<String> = [KIND_GROUP, KIND_POLICY, KIND_POSTURE_CHECK]
         .iter()
         .map(|kind| Ledger::key(kind, target))
         .filter(|key| ledger.entry(key).is_some())

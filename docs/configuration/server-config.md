@@ -17,15 +17,17 @@ The file has three optional top-level keys:
 groups: []
 peers: []
 policies: []
+posture_checks: []
 ```
 
 | Key | Type | Required | Default | Purpose |
 | --- | --- | --- | --- | --- |
 | `groups` | list | no | `[]` | Groups and their peer membership. |
 | `peers` | list | no | `[]` | Peer names referenced by groups. |
-| `policies` | list | no | `[]` | Access policies that reference groups. |
+| `policies` | list | no | `[]` | Access policies that reference groups and posture checks. |
+| `posture_checks` | list | no | `[]` | Device conditions that policies can require. |
 
-All three keys may be omitted. An empty file is valid, but it manages nothing.
+All four keys may be omitted. An empty file is valid, but it manages nothing.
 
 ## Resource order and dependencies
 
@@ -35,12 +37,14 @@ The dependency graph is simple:
 flowchart LR
     P["peers"] --> G["groups"]
     G --> R["policies"]
+    C["posture checks"] --> R
 ```
 
 - Peers must be declared before groups can reference them.
 - Groups must be declared before policies can reference them.
+- Posture checks must be declared before policies can reference them.
 - NetState validates the whole graph before it makes any API call.
-- On apply, groups are reconciled first, then policies.
+- On apply, posture checks and groups are reconciled before policies.
 
 ## Names
 
@@ -84,6 +88,8 @@ policies:
   - name: allow-ssh
     description: SSH from admins to production
     enabled: true
+    source_posture_checks:
+      - corporate-devices
     rules:
       - name: ssh
         description: TCP 22, inbound to production
@@ -94,6 +100,16 @@ policies:
         bidirectional: false
         sources: [admins]
         destinations: [prod-servers]
+
+posture_checks:
+  - name: corporate-devices
+    description: Recent client and approved OS
+    checks:
+      nb_version_check:
+        min_version: "0.28.0"
+      os_version_check:
+        linux:
+          min_kernel_version: "5.10"
 ```
 
 ## Splitting the config across files
@@ -122,12 +138,15 @@ netstate validate
 
 It checks:
 
-1. Field-level rules for every group, peer, and policy.
+1. Field-level rules for every group, peer, policy, and posture check.
 2. Duplicate names within each kind.
 3. Duplicate entries inside lists, such as group members or rule sources.
-4. The reference graph: group members must be declared peers, and policy sources
-   and destinations must be declared groups.
+4. The reference graph: group members must be declared peers, policy sources
+   and destinations must be declared groups, and policy posture checks must be
+   declared posture checks.
 5. The exactly-one-rule-per-policy constraint.
+6. The posture check requirements: at least one check, valid CIDR ranges, and
+   valid country codes.
 
 Errors name the resource and explain the problem, so you can fix the YAML
 without calling the API.
@@ -137,3 +156,4 @@ without calling the API.
 - [Groups](../resources/groups.md)
 - [Peers](../resources/peers.md)
 - [Policies](../resources/policies.md)
+- [Posture checks](../resources/posture-checks.md)

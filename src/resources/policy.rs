@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::resources::errors::ResourceError;
 use crate::resources::names::validate_name;
-use crate::resources::{Resource, KIND_GROUP, KIND_POLICY};
+use crate::resources::{Resource, KIND_GROUP, KIND_POLICY, KIND_POSTURE_CHECK};
 
 /// NetBird policy traffic action.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -99,6 +99,10 @@ pub struct Policy {
     #[serde(default)]
     pub rules: Vec<Rule>,
 
+    /// Posture check names applied to the policy's source groups.
+    #[serde(default)]
+    pub source_posture_checks: Vec<String>,
+
     /// Path to the YAML file this policy was loaded from.
     /// Set by the config loader; not serialized.
     #[serde(skip)]
@@ -133,6 +137,8 @@ pub struct PolicySpec {
     /// Rule order is preserved: for `drop` rules NetBird applies rules in
     /// order, so reordering is real drift even when the set is unchanged.
     pub rules: Vec<RuleSpec>,
+    /// Sorted posture check names applied to the policy's source groups.
+    pub source_posture_checks: Vec<String>,
 }
 
 /// Canonicalize a declared policy into its comparable spec.
@@ -157,6 +163,7 @@ pub fn declared_policy_spec(policy: &Policy) -> PolicySpec {
                 destinations: sorted(&r.destinations),
             })
             .collect(),
+        source_posture_checks: sorted(&policy.source_posture_checks),
     }
 }
 
@@ -297,6 +304,17 @@ impl Resource for Policy {
 
     fn validate(&self) -> Result<(), ResourceError> {
         validate_name(KIND_POLICY, &self.name)?;
+
+        let mut posture_names = HashSet::new();
+        for name in &self.source_posture_checks {
+            validate_name(KIND_POSTURE_CHECK, name)?;
+            if !posture_names.insert(name) {
+                return Err(ResourceError::DuplicateName {
+                    resource: "policy source posture check".to_string(),
+                    name: name.clone(),
+                });
+            }
+        }
 
         if self.rules.is_empty() {
             return Err(ResourceError::MissingField {

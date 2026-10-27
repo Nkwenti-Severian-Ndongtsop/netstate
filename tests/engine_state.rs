@@ -48,6 +48,7 @@ fn policy_spec_hash_is_stable_and_sensitive() {
     let spec_a = PolicySpec {
         enabled: true,
         rules: vec![rule_a.clone()],
+        source_posture_checks: vec![],
     };
     let h_a = policy_spec_hash(&spec_a);
 
@@ -58,6 +59,7 @@ fn policy_spec_hash_is_stable_and_sensitive() {
     let spec_b = PolicySpec {
         enabled: true,
         rules: vec![rule_a],
+        source_posture_checks: vec![],
     };
     assert_ne!(h_a, policy_spec_hash(&spec_b));
     assert_eq!(h_a.len(), 64);

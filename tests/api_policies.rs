@@ -35,6 +35,7 @@ fn policy_dto(id: &str) -> PolicyDto {
                 name: "prod".to_string(),
             }],
         }],
+        source_posture_checks: vec![],
     }
 }
 
