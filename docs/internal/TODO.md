@@ -79,6 +79,8 @@ are recorded in [ADRs](../../adr/README.md).
    - Git write-back of the ledger with an `.argocd-ignore`d path (ADR 0002).
    - Kubernetes Operator for continuous drift detection (ADR 0001).
    - Additional notification channels beyond Discord (Slack) (ADR 0003).
+   - Replace the unmaintained `chrono` and `serde_yaml`/`unsafe-libyaml`
+     dependencies (cargo audit warnings, no fixed releases yet).
 
 ## How to verify
 
