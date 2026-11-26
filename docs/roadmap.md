@@ -5,8 +5,8 @@ what is deliberately out of scope for now.
 
 ## Current release
 
-**v0.1.1** is the current release. Posture checks are implemented and will ship
-in the next release.
+**v0.2.0** is the current release. It adds posture checks, policy posture
+references, and the modular per-resource reconciliation engine.
 
 ## Shipped
 
@@ -37,6 +37,8 @@ in the next release.
 - Discord notifications for new pending manual changes, with deduplication.
 - A tag-driven release pipeline that publishes the image and chart to GHCR and
   creates a GitHub Release.
+- An automated, commit-driven changelog: every release note and `CHANGELOG.md`
+  is generated from the git history with `git-cliff`.
 - This documentation site.
 
 ## Next
@@ -57,7 +59,6 @@ every change.
 
 - Multi-architecture images for `linux/amd64` and `linux/arm64`.
 - Image signing and SBOM attestation.
-- A changelog that is generated and reviewed with each release.
 
 ## Later
 
@@ -77,7 +78,7 @@ every change.
 
 | Version | Highlights |
 | --- | --- |
-| next | Posture checks, policy posture references, modular per-resource engine. |
+| `0.2.0` | Posture checks, policy posture references, modular per-resource engine, automated changelog. |
 | `0.1.1` | TLS advisory fixes, release pipeline, documentation site. |
 | `0.1.0` | First public release: groups, peers, policies, ledger, Discord, Helm chart. |
 

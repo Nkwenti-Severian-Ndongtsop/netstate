@@ -67,6 +67,7 @@ chart, notifications, and troubleshooting.
 | Fix a problem | [Troubleshooting](docs/deployment/troubleshooting.md) |
 | See the design | [Architecture](docs/architecture.md) |
 | See what is next | [Roadmap](docs/roadmap.md) |
+| See what changed | [Changelog](CHANGELOG.md) |
 
 To preview the site locally:
 

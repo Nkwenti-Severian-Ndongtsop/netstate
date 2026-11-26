@@ -51,8 +51,12 @@ are recorded in [ADRs](../../adr/README.md).
          IfNotPresent` is safe, or `Always` while iterating on a fixed tag
          (stale-image lesson, min-resources doc §7).
    - [x] Recorded as [ADR 0006](../../adr/0006-release-pipeline-ghcr.md).
-   - [ ] Verify with the first real tag (`v0.1.0`) and make the GHCR packages
-         public.
+   - [x] Verify with real tags (`v0.1.0`, `v0.1.1`): image runs, chart pulls
+         from GHCR, and the GHCR packages are public.
+   - [x] **Automated professional changelog**: `cliff.toml` + `git-cliff`
+         generate the GitHub Release body and a committed `CHANGELOG.md` from
+         every commit; the version tag is verified against `Cargo.toml`,
+         `Cargo.lock`, and `Chart.yaml` before publishing.
 
 2. **Test the ArgoCD repo-monitoring flow** (user's local cluster).
    - The chart + reconcile were tested directly via Helm; next is wiring the

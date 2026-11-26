@@ -1,17 +1,16 @@
 # NetState, Next Session Handoff
 
 > **Purpose:** This file is a self-contained prompt for the model that continues
-> this work. Read this first, then `docs/internal/argocd-deployment-design.md`, the
-> decision records in `../../adr/README.md`, and the benchmarked numbers in
-> `docs/deployment/performance.md`.
+> this work. Read this first, then `docs/internal/TODO.md`, the ADRs in
+> `../../adr/README.md`, and `docs/deployment/performance.md`.
 
 ---
 
 ## 1. What NetState is
 
 `netstate` is a **Rust CLI** that does declarative, GitOps-style reconciliation
-of a **NetBird** organization. It keeps NetBird's Groups, Peer group-membership,
-and Access Policies in sync with YAML checked into a repo, and treats manual
+of a **NetBird** organization. It keeps NetBird's groups, peer group-membership,
+access policies, and posture checks in sync with YAML in git, and treats manual
 dashboard changes as **reviewable events** (a `pending` decision in a state
 ledger) instead of silently overwriting them.
 
@@ -21,109 +20,115 @@ Commands: `validate`, `plan`, `apply`, `review`, `history`, `ping`.
 
 ## 2. Current state
 
-**Committed + pushed (origin/main):**
-- `932fc0c`, Helm chart + Discord feature + ADRs + docs (user committed).
-- `9039f03`, Kubernetes min-resources doc + readiness notes (committed by the
-  assistant with the repo's author identity).
+**Release 0.2.0 is prepared, not yet tagged.**
 
-**Uncommitted (this session, do not lose):**
-- Humanized Discord message, notification enable/configure/sent logging
-  (channel-ready: Discord now, Slack later), `--json` banner suppression,
-  chart `logging.level` (RUST_LOG=info) + image tag/pullPolicy guidance +
-  friendlier NOTES, and the fully benchmarked min-resources doc.
+- `Cargo.toml`, `Cargo.lock`, and `charts/netstate/Chart.yaml`
+  (`version` + `appVersion`) are all at **0.2.0**.
+- The `v0.1.0` and `v0.1.1` tags are published; their image runs and their chart
+  pulls from GHCR (verified on the k3s VM).
+- `0.2.0` ships posture checks, policy posture references, the modular
+  per-resource engine, and the automated changelog.
 
-**On-cluster test, DONE (all green)** on the local k3s with the real NetBird
-org + real Discord webhook:
-- Chart deploys; Sync-hook Job runs `apply --json`; 5 real org resources
-  (`All`, `adguard`, `prod-servers`, `staging-servers`, `Default`) staged as
-  `pending` (skipped, nothing changed).
-- PVC persists `state.json` across runs (ADR 0002 verified).
-- Discord: enabled+configured logged, humanized message sent once, dedup
-  confirmed on re-run. Full confirmation in Job logs.
-- Benchmarks: image 7.93 MB, binary ~5.1 MB, plan = 1.23 s / ~4.5 MiB RSS /
-  0.06 s CPU, Job 4-10 s, image pull ~194 ms (local registry).
-- **Lesson learned:** `pullPolicy: IfNotPresent` + a reused tag served a stale
-  image on k3s, use immutable per-release tags or `Always` while iterating.
+**Verified locally (all green):**
+- `cargo fmt -- --check`
+- `cargo clippy --all-targets --all-features`
+- `cargo test` — **188 tests**
+- `mkdocs build --strict`
+- `helm lint` + `helm template` on the k3s VM; rendered image tag is `0.2.0`.
+- `git-cliff` renders clean release notes and `CHANGELOG.md`.
 
----
+**Release automation (`.github/workflows/release.yml`):**
+- The tag version is checked against `Cargo.toml`, `Cargo.lock`, `Chart.yaml`
+  `version`, and `Chart.yaml` `appVersion` before publishing.
+- Builds/pushes the image to GHCR and the chart OCI artifact.
+- Generates release notes with `git-cliff` (`cliff.toml`), attaches the full
+  `CHANGELOG.md`, and commits the refreshed changelog back to `main`.
+- `concurrency` prevents two releases for the same ref from racing.
+- CI now also runs `helm lint/template`, a Docker smoke build, and a changelog
+  config check.
 
-## 3. The plan (user's, moving gradually)
-
-1. ~~Design the Helm chart~~, done.
-2. ~~Test on the local cluster (chart + reconcile + Discord + benchmarks)~~,
-   **done this session, all green.**
-3. **Push** the uncommitted changes (this session's polish + docs).
-4. **Next:** release flow + pipeline for the **Docker image** and the **Helm
-   chart** (GitHub Releases), using immutable image tags.
-5. **Also:** test the **ArgoCD repo-monitoring** flow (Application watching a
-   config repo that drives the Sync-hook Job).
-6. **Finally:** documentation with a tool whose colors resemble **NetBird /
-   NetState** branding.
+**On the VM (`lithe-snailfish`, k3s v1.36.5, Helm v3.22.1):**
+- Namespace `netstate` exists with chart rev 8 (`0.1.1`) deployed and a bound
+  PVC. No ArgoCD installed yet.
+- GHCR image `0.1.1` runs as UID 10001; `helm pull` of chart `0.1.1` works.
 
 ---
 
-## 4. The Helm chart (`charts/netstate`)
+## 3. Immediate next steps (in order)
 
-- `version 0.1.0`, `appVersion 0.1.0`.
-- Templates: ConfigMap (`server.yaml` + `netstate.config.json`), Secret,
-  PVC, Sync-hook **Job** (sync-wave 0 → 1), optional ServiceAccount.
-- `logging.level` (default `info`) → `RUST_LOG`, so reconcile logs show the
-  notification state (enabled/configured/sent) every run.
-- Default image `ghcr.io/nkwenti-severian-ndongtsop/netstate:<appVersion>`
-  (not published to GHCR yet, GHCR token has read-only scope; local testing
-  used a localhost:5000 registry + `pullPolicy: Always`).
-- Non-root UID 10001, read-only root fs, dropped caps, `fsGroup: 10001`.
+1. **Commit the release prep** and open a PR (or commit to `main` if the user
+   prefers). Do not tag until the user explicitly approves publishing.
+2. **Tag `v0.2.0`** (`git tag v0.2.0 && git push origin v0.2.0`) and verify:
+   - Release workflow passes, GHCR image and chart `0.2.0` exist.
+   - GitHub Release body is the generated changelog.
+   - `CHANGELOG.md` on `main` was updated.
+   - Install the `0.2.0` chart on the VM and run a reconcile.
+3. **ArgoCD repo-monitoring E2E** on the VM: install ArgoCD, create an
+   Application that watches a config repo, confirm the Sync-hook Job runs and the
+   PVC ledger persists.
+4. **Docs publishing decision.** The repo is private; GitHub Pages needs a
+   public repo or a paid plan. Either open-source the repo or deploy `site/` to
+   Cloudflare Pages/Netlify. The workflow deploys only when
+   `PAGES_ENABLED=true`.
+5. **Chart UX fix.** `charts/netstate/values.yaml` defaults
+   `toolConfig.resources` to `["group", "policy"]`. A `posture_checks` block in
+   `serverConfig` is silently ignored unless `"posture_check"` is added. Either
+   include it by default or fail/warn in `src/engine/scan.rs` when declared
+   posture checks are out of scope.
+6. **After launch:** multi-arch image, signing/SBOM, then the Networks resource.
 
-Validate:
-```sh
-helm lint charts/netstate
-helm template netstate charts/netstate --namespace netstate
-```
+---
 
-## 5. Test environment notes
-
-- **Cluster:** k3s single-node on this VM (`kubectl` works as user `cypher`);
-  `local-path` storage class; metrics-server present. Containerd socket is
-  root-only (no passwordless sudo) → use the **localhost:5000 docker registry**
-  to feed images to k3s (pullPolicy must be `Always` for same-tag updates).
-- **Toolchain:** user-local Rust (`~/.cargo`), GCC (`~/toolchain`), Helm
-  (`~/.local/bin`), source `~/toolchain-env.sh` before cargo/helm/gcc.
-- **NetBird org has:** groups `All`, `adguard`, `prod-servers`,
-  `staging-servers` + policy `Default`, all currently `pending` in the test
-  ledger. Review with `netstate review --keep/--discard` when desired.
-- **Secrets** (real token + webhook) were used via `/tmp/values-netstate.yaml`
-  and env vars only, never committed.
-
-## 6. How to verify your work
+## 4. How to verify
 
 ```sh
 source ~/toolchain-env.sh
-./scripts/ci-check.sh --skip-audit   # fmt, clippy, test, e2e (audit needs cmake; runs in CI)
-cargo test                           # 172 tests
-cargo clippy --all-targets --all-features
 cargo fmt -- --check
-helm lint charts/netstate
+cargo clippy --all-targets --all-features
+cargo test                              # 188 tests
+mkdocs build --strict
+git cliff --tag v0.2.0 --output CHANGELOG.md
 ```
 
-## 7. Key files map
+On the VM:
+
+```sh
+multipass exec lithe-snailfish -- bash -lc '
+  export KUBECONFIG=$HOME/.kube/config
+  helm lint /tmp/nschart/charts/netstate
+  helm template netstate /tmp/nschart/charts/netstate --namespace netstate
+'
+```
+
+Stream a local chart into the VM with:
+
+```sh
+tar czf - charts/netstate | multipass exec lithe-snailfish -- \
+  bash -lc 'rm -rf /tmp/nschart && mkdir -p /tmp/nschart && tar xzf - -C /tmp/nschart'
+```
+
+---
+
+## 5. Key files
 
 | File | Purpose |
 |---|---|
-| `src/notify.rs` | Chat notification client + humanized message builder |
-| `src/cli/commands.rs` | `notify_pending` logging (enabled/configured/sent), banner skip in `--json` |
-| `src/config/tool.rs` | `notifications.discord` + `NETSTATE_DISCORD_WEBHOOK` resolution |
-| `src/engine/scan.rs` | New-pending detection (notify dedup) |
+| `src/notify.rs` | Discord notification client + humanized message builder |
+| `src/engine/scan.rs` | Scope handling, drift classification, pending detection |
+| `src/engine/apply/` | Per-resource appliers (groups, policies, posture checks) |
+| `src/engine/diff/` | Per-resource diffs |
+| `src/config/tool.rs` | `resources` scope + Discord/webhook resolution |
 | `charts/netstate/` | Helm chart (ConfigMap, Job, Secret, PVC, SA) |
+| `cliff.toml` | Automated changelog grouping and templates |
+| `.github/workflows/release.yml` | Version guard, image/chart publish, changelog |
 | `docs/deployment/performance.md` | Min resources + live benchmarks |
-| `adr/` | Decision records 0001-0005 |
+| `adr/` | Decision records 0001-0006 |
 | `docs/internal/TODO.md` | Living work list |
-| `docs/internal/NEXT_SESSION.md` | This handoff |
 
-## 8. Immediate next steps (in order)
+---
 
-1. **Commit + push** this session's changes (humanized message, notification
-   logging, banner fix, chart logging/pullPolicy, benchmarked docs).
-2. **Release pipeline** (ADR-worthy): GHCR image build/push + Helm chart
-   publish + GitHub Releases, immutable tags.
-3. **ArgoCD repo-monitoring test** on the local cluster.
-4. **Final docs** with NetBird/NetState-style branding.
+## 6. Secrets
+
+The NetBird token and Discord webhook live in `/tmp/values-netstate.yaml` and
+environment variables on the VM, never in git. The chart recommends
+`existingSecret.name`.

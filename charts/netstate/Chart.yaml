@@ -6,8 +6,8 @@ description: >-
   server.yaml checked into git, and surfaces manual dashboard changes for
   review (Discord notification + state ledger).
 type: application
-version: 0.1.1
-appVersion: "0.1.1"
+version: 0.2.0
+appVersion: "0.2.0"
 kubeVersion: ">=1.21.0-0"
 keywords:
   - netbird
@@ -23,4 +23,6 @@ maintainers:
 annotations:
   artifacthub.io/changes: |
     - kind: added
-      description: Initial chart: ConfigMap, Sync-hook Job, Secret, PVC, ServiceAccount
+      description: Posture checks, policy posture references, and a modular per-resource engine
+    - kind: changed
+      description: Engine split into per-resource diff/apply modules with a shared applier layer

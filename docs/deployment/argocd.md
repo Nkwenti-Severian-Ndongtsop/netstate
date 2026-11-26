@@ -52,7 +52,7 @@ spec:
   source:
     repoURL: ghcr.io/nkwenti-severian-ndongtsop/charts
     chart: netstate
-    targetRevision: 0.1.1
+    targetRevision: 0.2.0
     helm:
       values: |
         existingSecret:

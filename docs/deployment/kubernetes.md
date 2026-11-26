@@ -25,12 +25,12 @@ The chart is published as an OCI artifact:
 ```sh
 helm upgrade --install netstate \
   oci://ghcr.io/nkwenti-severian-ndongtsop/charts/netstate \
-  --version 0.1.1 \
+  --version 0.2.0 \
   --namespace netstate --create-namespace \
   --set existingSecret.name=netstate-secrets
 ```
 
-The image tag defaults to the chart `appVersion`, which is `0.1.1` for this
+The image tag defaults to the chart `appVersion`, which is `0.2.0` for this
 release.
 
 ### From a local checkout
@@ -295,7 +295,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: netstate
-          image: ghcr.io/nkwenti-severian-ndongtsop/netstate:0.1.1
+          image: ghcr.io/nkwenti-severian-ndongtsop/netstate:0.2.0
           args: ["review"]
           env:
             - name: NETBIRD_API_TOKEN

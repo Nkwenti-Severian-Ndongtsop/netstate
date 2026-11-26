@@ -63,6 +63,40 @@ jobs:
       - name: Check help output
         run: ./target/debug/netstate --help 2>&1 | grep -q "declarative"
 
+  chart:
+    name: Helm chart
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: azure/setup-helm@v4
+        with:
+          version: v3.16.4
+      - name: Lint chart
+        run: helm lint charts/netstate
+      - name: Render manifests
+        run: helm template netstate charts/netstate --namespace netstate > /dev/null
+
+  image:
+    name: Docker image (smoke build)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Build production image
+        run: docker build --tag netstate:ci .
+
+  changelog:
+    name: Changelog config
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: git-cliff@2.14.2
+      - name: Validate cliff.toml and generate notes
+        run: git-cliff --unreleased --tag v0.0.0 --strip all --output /dev/null
+
   audit:
     name: Security Audit
     needs: [lint, fmt]

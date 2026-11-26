@@ -1,0 +1,98 @@
+# git-cliff configuration for NetState.
+#
+# Commit messages are the source of truth. Both Conventional Commits
+# (`feat:`, `fix:`, ...) and the sentence-style messages used in this repo's
+# history (`Add ...`, `Fix ...`, `Update ...`) are grouped into professional
+# Keep-a-Changelog sections.
+#
+# Generate the full changelog:
+#   git cliff --tag vX.Y.Z --output CHANGELOG.md
+#
+# Generate the notes for one release (used by .github/workflows/release.yml):
+#   git cliff --latest --strip header --output RELEASE_NOTES.md
+
+[changelog]
+header = """
+# Changelog
+
+All notable changes to NetState are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+This file is generated automatically by [`git-cliff`](https://git-cliff.org) from
+the git history. Do not edit it by hand: commit messages are the source of truth.
+"""
+body = """{% if version %}## [{{ version | trim_start_matches(pat="v") }}] - {{ timestamp | date(format="%Y-%m-%d") }}{% else %}## [Unreleased]{% endif %}
+
+{% for group, commits in commits | group_by(attribute="group") %}{% if not loop.first %}
+{% endif %}### {{ group }}
+
+{% for commit in commits %}- {{ commit.message | split(pat="\n") | first | upper_first }}{% if commit.scope %} _({{ commit.scope }})_{% endif %}{% if commit.breaking %} **BREAKING**{% endif %} ([`{{ commit.id | truncate(length=7, end="") }}`](https://github.com/Nkwenti-Severian-Ndongtsop/netstate/commit/{{ commit.id }}))
+{% endfor %}{% endfor %}
+"""
+footer = """---
+_Published automatically by the NetState release pipeline._
+"""
+trim = false
+
+[git]
+conventional_commits = true
+filter_unconventional = false
+split_commits = false
+protect_breaking_commits = true
+filter_commits = false
+tag_pattern = "v[0-9]*"
+sort_commits = "oldest"
+
+# First match wins. Keep narrower documentation/testing/CI/security rules
+# before the broad `Add`/`Update` buckets.
+commit_parsers = [
+  # --- Conventional Commits (new work) ---
+  { message = "^feat", group = "Added" },
+  { message = "^fix", group = "Fixed" },
+  { message = "^docs", group = "Documentation" },
+  { message = "^test", group = "Testing" },
+  { message = "^ci", group = "CI" },
+  { message = "^perf", group = "Changed" },
+  { message = "^refactor", group = "Changed" },
+  { message = "^build", group = "Build" },
+  { message = "^chore\\(release\\)", group = "Release" },
+  { message = "^chore", group = "Maintenance" },
+  { message = "^revert", group = "Reverted" },
+
+  # --- Documentation (before Add/Update) ---
+  { message = "(?i)^(docs|document)", group = "Documentation" },
+  { message = "(?i)^(write|rewrite|restructure|simplify).*(doc|documentation)", group = "Documentation" },
+  { message = "(?i)^add .*(doc|documentation|readme|changelog)", group = "Documentation" },
+
+  # --- Testing (before Add) ---
+  { message = "(?i)^(test|tests|testing)\\b", group = "Testing" },
+  { message = "(?i)^add .*(test|tests|testing)\\b", group = "Testing" },
+
+  # --- CI / release automation (before Add/Update/Run) ---
+  { message = "(?i)^(ci|cd)\\b", group = "CI" },
+  { message = "(?i)^(run|update|add|fix) .*\\b(ci|workflow|pipeline|actions)\\b", group = "CI" },
+  { message = "(?i)^release\\b", group = "Release" },
+  { message = "(?i)^prepare release\\b", group = "Release" },
+
+  # --- Security (before Fix/Update) ---
+  { message = "(?i)^(security|tls|rustls)\\b", group = "Security" },
+  { message = "(?i)^(fix|update|bump|upgrade) .*\\b(tls|rustls|advisor|advisory|cve|security)\\b", group = "Security" },
+
+  # --- Added ---
+  { message = "(?i)^(add|implement|introduce|support|enable|humanize|create)\\b", group = "Added" },
+
+  # --- Fixed ---
+  { message = "(?i)^(fix|resolve|correct|harden|handle|prevent|repair)\\b", group = "Fixed" },
+
+  # --- Removed ---
+  { message = "(?i)^(remove|drop|delete|deprecate)\\b", group = "Removed" },
+
+  # --- Changed ---
+  { message = "(?i)^(update|upgrade|bump|refactor|simplify|rewrite|restructure|modularize|split|move|rename|improve|enhance|set up|helm chart)\\b", group = "Changed" },
+  { message = "(?i)^(build|run)\\b", group = "Changed" },
+
+  # --- Everything else is still listed, never hidden ---
+  { message = "(?i).*", group = "Other" },
+]
