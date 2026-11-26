@@ -18,6 +18,11 @@ the git history. Do not edit it by hand: commit messages are the source of truth
 
 - Rewrite and restructure documentation for production use ([`eb5f0e5`](https://github.com/Nkwenti-Severian-Ndongtsop/netstate/commit/eb5f0e56f875505c9507a217adc18cec882b2b41))
 - Simplify the documentation footer and fix link colors ([`c0f3461`](https://github.com/Nkwenti-Severian-Ndongtsop/netstate/commit/c0f34617bfdfd3981a98f0d865cba6ffebf136f2))
+- Refresh for v0.2.0 _(changelog)_ ([`cab58fe`](https://github.com/Nkwenti-Severian-Ndongtsop/netstate/commit/cab58fe1c9599cd28ba4b1a8ea248407e741c99d))
+
+### Fixed
+
+- Patch url, rustix, and tokio security advisories _(deps)_ ([`e859f12`](https://github.com/Nkwenti-Severian-Ndongtsop/netstate/commit/e859f12998b5392c1874d4bb3fdb268f7747c501))
 
 ### Release
 
