@@ -8,15 +8,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 This file is generated automatically by [`git-cliff`](https://git-cliff.org) from
 the git history. Do not edit it by hand: commit messages are the source of truth.
 
+## [0.4.0] - 2026-11-27
+
+### Added
+
+- Add DNS nameserver group reconciliation _(nameserver-groups)_ ([`7eb07ea`](https://github.com/Nkwenti-Severian-Ndongtsop/netstate/commit/7eb07ea3e5f533f1d614ac76119bd465a9c01fab))
+
 ## [0.3.0] - 2026-11-27
 
 ### Added
 
 - Add NetBird network reconciliation _(networks)_ ([`99f3a03`](https://github.com/Nkwenti-Severian-Ndongtsop/netstate/commit/99f3a03d8242618d5ede6d6b29d7cbd5e8a8eea0))
-
-### Documentation
-
-- Refresh for v0.3.0 _(changelog)_ ([`7a57455`](https://github.com/Nkwenti-Severian-Ndongtsop/netstate/commit/7a5745564973f5cb5864ab4fd9e8d1b41974c874))
 
 ## [0.2.0] - 2026-11-26
 
@@ -28,7 +30,6 @@ the git history. Do not edit it by hand: commit messages are the source of truth
 
 - Rewrite and restructure documentation for production use ([`eb5f0e5`](https://github.com/Nkwenti-Severian-Ndongtsop/netstate/commit/eb5f0e56f875505c9507a217adc18cec882b2b41))
 - Simplify the documentation footer and fix link colors ([`c0f3461`](https://github.com/Nkwenti-Severian-Ndongtsop/netstate/commit/c0f34617bfdfd3981a98f0d865cba6ffebf136f2))
-- Refresh for v0.2.0 _(changelog)_ ([`cab58fe`](https://github.com/Nkwenti-Severian-Ndongtsop/netstate/commit/cab58fe1c9599cd28ba4b1a8ea248407e741c99d))
 
 ### Fixed
 
