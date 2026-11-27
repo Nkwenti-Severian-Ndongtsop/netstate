@@ -1,5 +1,6 @@
 mod context;
 mod groups;
+mod nameserver_groups;
 mod networks;
 mod policies;
 mod posture_checks;
@@ -8,13 +9,16 @@ use crate::api::client::NetBirdClient;
 use crate::config::server::ServerConfig;
 use crate::config::tool::ToolConfig;
 use crate::engine::diff::ResourceStatus;
-use crate::engine::kinds::{KIND_GROUP, KIND_NETWORK, KIND_POLICY, KIND_POSTURE_CHECK};
+use crate::engine::kinds::{
+    KIND_GROUP, KIND_NAMESERVER_GROUP, KIND_NETWORK, KIND_POLICY, KIND_POSTURE_CHECK,
+};
 use crate::engine::scan::{self, NewPending};
 use crate::engine::state::Ledger;
 use crate::errors::NetstateError;
 
 use context::{apply_batch, BatchCtx};
 use groups::GroupApplier;
+use nameserver_groups::NameserverGroupApplier;
 use networks::NetworkApplier;
 use policies::PolicyApplier;
 use posture_checks::PostureCheckApplier;
@@ -146,6 +150,20 @@ pub async fn apply(
         .cloned()
         .collect();
     apply_batch(&mut ctx, &GroupApplier, &group_statuses, &mut report).await?;
+
+    let nameserver_group_statuses: Vec<ResourceStatus> = scan
+        .statuses
+        .iter()
+        .filter(|s| s.kind() == KIND_NAMESERVER_GROUP)
+        .cloned()
+        .collect();
+    apply_batch(
+        &mut ctx,
+        &NameserverGroupApplier,
+        &nameserver_group_statuses,
+        &mut report,
+    )
+    .await?;
 
     let network_statuses: Vec<ResourceStatus> = scan
         .statuses

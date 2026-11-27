@@ -25,12 +25,12 @@ The chart is published as an OCI artifact:
 ```sh
 helm upgrade --install netstate \
   oci://ghcr.io/nkwenti-severian-ndongtsop/charts/netstate \
-  --version 0.3.0 \
+  --version 0.4.0 \
   --namespace netstate --create-namespace \
   --set existingSecret.name=netstate-secrets
 ```
 
-The image tag defaults to the chart `appVersion`, which is `0.3.0` for this
+The image tag defaults to the chart `appVersion`, which is `0.4.0` for this
 release.
 
 ### From a local checkout
@@ -120,7 +120,7 @@ for the NetBird resources.
 
 | Value | Type | Default | Description |
 | --- | --- | --- | --- |
-| `toolConfig.resources` | list | `["group", "policy"]` | Managed resource kinds. Add `"posture_check"` or `"network"` to manage those resources. |
+| `toolConfig.resources` | list | `["group", "policy"]` | Managed resource kinds. Add `"posture_check"`, `"network"`, or `"nameserver_group"` to manage those resources. |
 | `toolConfig.manualChanges.mode` | string | `review` | `review` or `reject`. |
 | `toolConfig.netbird.managementUrl` | string | `""` | Empty means `https://api.netbird.io`. |
 | `toolConfig.stateFile` | string | `/state/state.json` | Ledger path inside the container. |
@@ -295,7 +295,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: netstate
-          image: ghcr.io/nkwenti-severian-ndongtsop/netstate:0.3.0
+          image: ghcr.io/nkwenti-severian-ndongtsop/netstate:0.4.0
           args: ["review"]
           env:
             - name: NETBIRD_API_TOKEN

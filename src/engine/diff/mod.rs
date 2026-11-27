@@ -1,9 +1,13 @@
 mod groups;
+mod nameserver_groups;
 mod networks;
 mod policies;
 mod posture_checks;
 
 pub use groups::classify_groups;
+pub use nameserver_groups::{
+    classify_nameserver_groups, live_nameserver_group_spec, summarize_nameserver_group_spec,
+};
 pub use networks::{classify_networks, live_network_spec, summarize_network_spec};
 pub use policies::{classify_policies, live_policy_spec, policy_specs_equal};
 pub use posture_checks::classify_posture_checks;

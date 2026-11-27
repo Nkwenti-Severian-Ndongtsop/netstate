@@ -69,9 +69,11 @@ are recorded in [ADRs](../../adr/README.md).
      NetState banner) and review the new Kubernetes/Helm + Notifications pages.
    - Document the release flow once the pipeline exists.
 
-4. **Next resource: DNS nameservers.**
+4. **Next resource: DNS settings, then setup keys.**
    - [x] Networks: address resources, routers, nested drift, review/restore.
-   - Add DNS nameserver groups and settings next, then setup keys.
+   - [x] DNS nameserver groups: primary/match-domain routing and review.
+   - Add the account-level DNS settings (`disabled_management_groups`) next,
+     then setup keys (security-sensitive).
 
 5. **Optional, later.**
    - `--fail-on-pending` as the hard CI gate in the Job args (currently the

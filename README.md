@@ -91,6 +91,8 @@ mkdocs serve
   require for their source groups.
 - **Networks.** Remote address resources (hosts, subnets, domains) and the
   routers that advertise them, including per-network drift and review.
+- **DNS nameserver groups.** UDP resolvers with primary or match-domain routing,
+  distributed to declared groups.
 - **Ledger.** `state.json` records origin, decision, and history for every
   resource. Inspect it with `netstate history`.
 - **Notifications.** New pending manual changes can be posted to a Discord

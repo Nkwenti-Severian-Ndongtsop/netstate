@@ -45,7 +45,7 @@ netstate --config ./netstate.config.json ./server.yaml plan
 
 **Type:** array of strings  
 **Default:** `[]`  
-**Values:** `"group"`, `"posture_check"`, `"policy"`, `"network"`
+**Values:** `"group"`, `"posture_check"`, `"policy"`, `"network"`, `"nameserver_group"`
 
 The resource kinds NetState manages.
 
@@ -64,9 +64,10 @@ The recommended value is `["group", "posture_check", "policy"]` when you manage
 posture checks, or `["group", "policy"]` otherwise. Add `"network"` to manage
 NetBird networks, their address resources, and their routers. A policy that
 declares `source_posture_checks` requires `"posture_check"` in this list;
-network and policy references must resolve to declared groups/peers. NetState
-refuses to reconcile a declaration whose dependencies are out of scope rather
-than silently dropping references.
+network and policy references must resolve to declared groups/peers. Add
+`"nameserver_group"` to manage DNS nameserver groups. NetState refuses to
+reconcile a declaration whose dependencies are out of scope rather than
+silently dropping references.
 
 ### `manualChanges.mode`
 

@@ -1,6 +1,7 @@
 pub mod client;
 pub mod errors;
 pub mod groups;
+pub mod nameserver_groups;
 pub mod networks;
 pub mod peers;
 pub mod policies;

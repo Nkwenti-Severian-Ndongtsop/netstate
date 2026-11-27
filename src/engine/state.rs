@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 use sha2::Digest;
 
 use crate::errors::NetstateError;
+use crate::resources::nameserver_group::NameserverGroupSpec;
 use crate::resources::network::NetworkSpec;
 use crate::resources::policy::PolicySpec;
 use crate::resources::posture_check::PostureChecks;
@@ -38,6 +39,11 @@ pub fn group_spec_hash(name: &str, peers: &[String]) -> String {
 
 /// Canonical hash for a policy's declared/live spec.
 pub fn policy_spec_hash(spec: &PolicySpec) -> String {
+    spec_hash(spec)
+}
+
+/// Canonical hash for a nameserver group's declared/live spec.
+pub fn nameserver_group_spec_hash(spec: &NameserverGroupSpec) -> String {
     spec_hash(spec)
 }
 

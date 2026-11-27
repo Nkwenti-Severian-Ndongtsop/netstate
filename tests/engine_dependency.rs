@@ -57,6 +57,7 @@ fn empty_config_validates() {
         policies: vec![],
         posture_checks: vec![],
         networks: vec![],
+        nameserver_groups: vec![],
     };
     assert!(validate_declarations(&cfg).is_ok());
 }
@@ -69,6 +70,7 @@ fn resolved_membership_validates() {
         policies: vec![],
         posture_checks: vec![],
         networks: vec![],
+        nameserver_groups: vec![],
     };
     assert!(validate_declarations(&cfg).is_ok());
 }
@@ -81,6 +83,7 @@ fn unresolved_peer_reference_fails() {
         policies: vec![],
         posture_checks: vec![],
         networks: vec![],
+        nameserver_groups: vec![],
     };
     let err = validate_declarations(&cfg).unwrap_err();
     assert!(matches!(
@@ -105,6 +108,7 @@ fn duplicate_peer_name_fails() {
         policies: vec![],
         posture_checks: vec![],
         networks: vec![],
+        nameserver_groups: vec![],
     };
     let err = validate_declarations(&cfg).unwrap_err();
     assert!(matches!(
@@ -122,6 +126,7 @@ fn duplicate_group_member_fails() {
         policies: vec![],
         posture_checks: vec![],
         networks: vec![],
+        nameserver_groups: vec![],
     };
     let err = validate_declarations(&cfg).unwrap_err();
     assert!(matches!(
@@ -140,6 +145,7 @@ fn lenient_peer_reference_name_is_accepted() {
         policies: vec![],
         posture_checks: vec![],
         networks: vec![],
+        nameserver_groups: vec![],
     };
     assert!(validate_declarations(&cfg).is_ok());
 }
@@ -155,6 +161,7 @@ fn valid_policy_references_validate() {
         )],
         posture_checks: vec![],
         networks: vec![],
+        nameserver_groups: vec![],
     };
     assert!(validate_declarations(&cfg).is_ok());
 }
@@ -170,6 +177,7 @@ fn unresolved_policy_group_reference_fails() {
         )],
         posture_checks: vec![],
         networks: vec![],
+        nameserver_groups: vec![],
     };
     let err = validate_declarations(&cfg).unwrap_err();
     assert!(matches!(

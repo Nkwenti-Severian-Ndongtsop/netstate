@@ -8,6 +8,8 @@ pub mod state;
 
 pub use apply::{apply, ApplyReport, Change};
 pub use diff::ResourceStatus;
-pub use kinds::{KIND_GROUP, KIND_NETWORK, KIND_PEER, KIND_POLICY, KIND_POSTURE_CHECK};
+pub use kinds::{
+    KIND_GROUP, KIND_NAMESERVER_GROUP, KIND_NETWORK, KIND_PEER, KIND_POLICY, KIND_POSTURE_CHECK,
+};
 pub use review::{list_pending, review};
 pub use scan::{display_members, scan, NewPending, Scan};

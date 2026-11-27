@@ -1,6 +1,6 @@
 # Resource reference
 
-NetState manages five kinds of NetBird resources. This section is the complete
+NetState manages six kinds of NetBird resources. This section is the complete
 YAML reference for each one.
 
 | Resource | Managed | Declared under | Purpose |
@@ -10,6 +10,7 @@ YAML reference for each one.
 | Policy | Yes | `policies:` | A firewall rule set that references groups and posture checks. |
 | Posture check | Yes | `posture_checks:` | Device conditions a policy can require for its source groups. |
 | Network | Yes | `networks:` | Remote address resources and the routers that advertise them. |
+| Nameserver group | Yes | `nameserver_groups:` | DNS resolvers distributed to selected groups. |
 
 ## Dependency order
 
@@ -20,6 +21,7 @@ flowchart LR
     C["posture checks"] --> R
     P --> N["networks"]
     G --> N
+    G --> D["nameserver groups"]
 ```
 
 - A group can only reference peers that are declared under `peers:`.
@@ -29,6 +31,7 @@ flowchart LR
 - A network resource can only reference groups that are declared under
   `groups:`. A network router can reference a declared peer or declared peer
   groups.
+- A nameserver group's distribution groups must be declared under `groups:`.
 - NetState validates the whole graph before it calls the NetBird API.
 
 ## How to read these pages
@@ -115,6 +118,15 @@ networks:
     routers:
       - peer: web-01
         metric: 100
+
+nameserver_groups:
+  - name: prod-dns
+    description: Production resolvers
+    nameservers:
+      - ip: 8.8.8.8
+        port: 53
+    groups: [prod-servers]
+    primary: true
 ```
 
 ## Pages
@@ -124,3 +136,4 @@ networks:
 - [Policies](policies.md): policies, rules, protocols, ports, and examples.
 - [Posture checks](posture-checks.md): device conditions and policy references.
 - [Networks](networks.md): address resources, routers, and nested drift behavior.
+- [Nameserver groups](nameserver-groups.md): DNS resolvers and distribution groups.

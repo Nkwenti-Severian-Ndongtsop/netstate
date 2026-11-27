@@ -1,6 +1,7 @@
 pub mod errors;
 pub mod group;
 pub mod names;
+pub mod nameserver_group;
 pub mod network;
 pub mod peer;
 pub mod policy;
@@ -16,6 +17,7 @@ pub const KIND_PEER: &str = "peer";
 pub const KIND_POLICY: &str = "policy";
 pub const KIND_POSTURE_CHECK: &str = "posture_check";
 pub const KIND_NETWORK: &str = "network";
+pub const KIND_NAMESERVER_GROUP: &str = "nameserver_group";
 
 /// Common surface for every declarable NetBird resource.
 ///

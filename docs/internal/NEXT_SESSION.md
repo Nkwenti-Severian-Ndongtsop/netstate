@@ -20,19 +20,18 @@ Commands: `validate`, `plan`, `apply`, `review`, `history`, `ping`.
 
 ## 2. Current state
 
-**Release 0.3.0 is prepared, not yet tagged.**
+**Release 0.4.0 is prepared, not yet tagged.**
 
 - `Cargo.toml`, `Cargo.lock`, and `charts/netstate/Chart.yaml`
-  (`version` + `appVersion`) are all at **0.3.0**.
-- `v0.2.0` is published. Its image runs and its chart pulls from GHCR
-  (verified on the k3s VM, including a live reconcile with a fresh token).
-- `0.3.0` adds NetBird networks: address resources, routers, nested drift
-  detection, review/restore, API client, docs, and tests.
+  (`version` + `appVersion`) are all at **0.4.0**.
+- `v0.3.0` is published and verified on the k3s VM.
+- `0.4.0` adds DNS nameserver groups: primary/match-domain routing, resolver
+  validation, API client, review/restore, docs, and tests.
 
 **Verified locally (all green):**
 - `cargo fmt -- --check`
 - `cargo clippy --all-targets --all-features` with `-D warnings`
-- `cargo test` — **208 tests**
+- `cargo test` — **230 tests**
 - `cargo run -- validate examples/valid.yaml` (includes a network)
 - `mkdocs build --strict`
 - `helm lint` + `helm template` on the k3s VM.
@@ -59,8 +58,8 @@ Commands: `validate`, `plan`, `apply`, `review`, `history`, `ping`.
 
 1. **Commit the release prep** and open a PR (or commit to `main` if the user
    prefers). Do not tag until the user explicitly approves publishing.
-2. **Tag `v0.3.0`** (`git tag v0.3.0 && git push origin v0.3.0`) and verify:
-   - Release workflow passes, GHCR image and chart `0.3.0` exist.
+2. **Tag `v0.4.0`** (`git tag v0.4.0 && git push origin v0.4.0`) and verify:
+   - Release workflow passes, GHCR image and chart `0.4.0` exist.
    - GitHub Release body is the generated changelog.
    - `CHANGELOG.md` on `main` was updated.
    - Install the `0.2.0` chart on the VM and run a reconcile.
@@ -76,7 +75,7 @@ Commands: `validate`, `plan`, `apply`, `review`, `history`, `ping`.
    `serverConfig` is silently ignored unless `"posture_check"` is added. Either
    include it by default or fail/warn in `src/engine/scan.rs` when declared
    posture checks are out of scope.
-6. **After launch:** multi-arch image, signing/SBOM, then DNS nameservers.
+6. **After launch:** multi-arch image, signing/SBOM, then DNS settings and setup keys.
 
 ---
 
@@ -118,6 +117,8 @@ tar czf - charts/netstate | multipass exec lithe-snailfish -- \
 | `src/engine/scan.rs` | Scope handling, drift classification, pending detection |
 | `src/resources/network.rs` | Network model, validation, and canonical spec |
 | `src/api/networks.rs` | Network/resource/router API client |
+| `src/resources/nameserver_group.rs` | DNS nameserver group model + validation |
+| `src/api/nameserver_groups.rs` | Nameserver group API client |
 | `src/engine/apply/` | Per-resource appliers (groups, networks, policies, posture checks) |
 | `src/engine/diff/` | Per-resource diffs (including nested network drift) |
 | `src/config/tool.rs` | `resources` scope + Discord/webhook resolution |

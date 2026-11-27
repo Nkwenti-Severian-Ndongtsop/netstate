@@ -5,17 +5,19 @@ use crate::api::networks::LiveNetwork;
 use crate::config::server::ServerConfig;
 use crate::config::tool::ToolConfig;
 use crate::engine::diff::{
-    classify_groups, classify_networks, classify_policies, classify_posture_checks, ResourceStatus,
+    classify_groups, classify_nameserver_groups, classify_networks, classify_policies,
+    classify_posture_checks, ResourceStatus,
 };
 use crate::engine::state::{
-    network_spec_hash, now_epoch_secs, policy_spec_hash, posture_check_spec_hash, Decision,
-    HistoryEvent, Ledger, Origin,
+    nameserver_group_spec_hash, network_spec_hash, now_epoch_secs, policy_spec_hash,
+    posture_check_spec_hash, Decision, HistoryEvent, Ledger, Origin,
 };
 use crate::engine::{
     dependency,
-    kinds::{KIND_GROUP, KIND_NETWORK, KIND_POLICY, KIND_POSTURE_CHECK},
+    kinds::{KIND_GROUP, KIND_NAMESERVER_GROUP, KIND_NETWORK, KIND_POLICY, KIND_POSTURE_CHECK},
 };
 use crate::errors::NetstateError;
+use crate::resources::nameserver_group::declared_nameserver_group_spec;
 use crate::resources::network::declared_network_spec;
 use crate::resources::policy::declared_policy_spec;
 
@@ -38,6 +40,8 @@ pub struct Scan {
     pub network_id_by_name: HashMap<String, String>,
     /// Live networks with their nested resources and routers.
     pub live_networks: Vec<LiveNetwork>,
+    /// Live nameserver group name → API id.
+    pub nameserver_group_id_by_name: HashMap<String, String>,
     /// Live policy name → posture check ids. Used to preserve references when
     /// posture checks are out of the managed scope.
     pub live_policy_posture_checks: HashMap<String, Vec<String>>,
@@ -81,12 +85,18 @@ pub async fn scan(
     let policy_enabled = scope_enabled(tool, KIND_POLICY);
     let posture_check_enabled = scope_enabled(tool, KIND_POSTURE_CHECK);
     let network_enabled = scope_enabled(tool, KIND_NETWORK);
+    let nameserver_group_enabled = scope_enabled(tool, KIND_NAMESERVER_GROUP);
 
-    if !group_enabled && !policy_enabled && !posture_check_enabled && !network_enabled {
+    if !group_enabled
+        && !policy_enabled
+        && !posture_check_enabled
+        && !network_enabled
+        && !nameserver_group_enabled
+    {
         tracing::info!(
             "no resource kinds are in scope (add \"group\", \"policy\", \
-             \"posture_check\", and/or \"network\" to the tool config's resources \
-             list to enable reconciliation)"
+             \"posture_check\", \"network\", and/or \"nameserver_group\" to the \
+             tool config's resources list to enable reconciliation)"
         );
         return Ok(Scan {
             statuses: Vec::new(),
@@ -96,6 +106,7 @@ pub async fn scan(
             posture_check_id_by_name: HashMap::new(),
             network_id_by_name: HashMap::new(),
             live_networks: Vec::new(),
+            nameserver_group_id_by_name: HashMap::new(),
             live_policy_posture_checks: HashMap::new(),
             posture_checks_managed: posture_check_enabled,
             new_pending: Vec::new(),
@@ -126,13 +137,21 @@ pub async fn scan(
     dependency::validate_declarations(server)?;
 
     // Groups are needed to reconcile policies (rule sources/destinations must
-    // resolve to group ids) and networks (resource/routing group ids), so
-    // fetching groups is driven by any of those kinds. Peers are needed for
-    // group membership and for network router peer references.
-    let groups_needed = group_enabled || policy_enabled || network_enabled;
+    // resolve to group ids), networks (resource/routing group ids), and
+    // nameserver groups (distribution group ids). Peers are needed for group
+    // membership and for network router peer references.
+    let groups_needed =
+        group_enabled || policy_enabled || network_enabled || nameserver_group_enabled;
     let peers_needed = group_enabled || network_enabled;
 
-    let (live_groups, live_peers, live_policies, live_posture_checks, live_networks) = tokio::try_join!(
+    let (
+        live_groups,
+        live_peers,
+        live_policies,
+        live_posture_checks,
+        live_networks,
+        live_nameserver_groups,
+    ) = tokio::try_join!(
         async {
             if groups_needed {
                 client.list_groups().await
@@ -168,6 +187,13 @@ pub async fn scan(
                 Ok(Vec::new())
             }
         },
+        async {
+            if nameserver_group_enabled {
+                client.list_nameserver_groups().await
+            } else {
+                Ok(Vec::new())
+            }
+        },
     )?;
 
     let group_id_by_name: HashMap<String, String> = live_groups
@@ -198,6 +224,11 @@ pub async fn scan(
     let network_id_by_name: HashMap<String, String> = live_networks
         .iter()
         .map(|n| (n.network.name.clone(), n.network.id.clone()))
+        .collect();
+
+    let nameserver_group_id_by_name: HashMap<String, String> = live_nameserver_groups
+        .iter()
+        .map(|g| (g.name.clone(), g.id.clone()))
         .collect();
 
     let group_names_by_id: HashMap<String, String> = live_groups
@@ -321,6 +352,14 @@ pub async fn scan(
             ledger,
         ));
     }
+    if nameserver_group_enabled {
+        statuses.extend(classify_nameserver_groups(
+            &server.nameserver_groups,
+            &live_nameserver_groups,
+            &group_names_by_id,
+            ledger,
+        ));
+    }
 
     let new_pending = stage_ledger(server, &statuses, ledger);
 
@@ -332,6 +371,7 @@ pub async fn scan(
         posture_check_id_by_name,
         network_id_by_name,
         live_networks,
+        nameserver_group_id_by_name,
         live_policy_posture_checks,
         posture_checks_managed: posture_check_enabled,
         new_pending,
@@ -401,6 +441,19 @@ pub fn stage_ledger(
         entry.declared_hash = Some(hash.clone());
 
         if is_in_sync(statuses, KIND_NETWORK, &network.name) {
+            entry.applied_hash = Some(hash);
+            entry.origin = Origin::Declared;
+            entry.decision = Decision::Applied;
+        }
+    }
+
+    for group in &server.nameserver_groups {
+        let key = Ledger::key(KIND_NAMESERVER_GROUP, &group.name);
+        let hash = nameserver_group_spec_hash(&declared_nameserver_group_spec(group));
+        let entry = ledger.entry_mut_or_default(&key);
+        entry.declared_hash = Some(hash.clone());
+
+        if is_in_sync(statuses, KIND_NAMESERVER_GROUP, &group.name) {
             entry.applied_hash = Some(hash);
             entry.origin = Origin::Declared;
             entry.decision = Decision::Applied;

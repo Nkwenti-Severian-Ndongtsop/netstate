@@ -1,6 +1,8 @@
 use std::collections::HashSet;
 
-use super::{KIND_GROUP, KIND_NETWORK, KIND_PEER, KIND_POLICY, KIND_POSTURE_CHECK};
+use super::{
+    KIND_GROUP, KIND_NAMESERVER_GROUP, KIND_NETWORK, KIND_PEER, KIND_POLICY, KIND_POSTURE_CHECK,
+};
 use crate::config::server::ServerConfig;
 use crate::errors::NetstateError;
 use crate::resources::errors::ResourceError;
@@ -30,6 +32,7 @@ pub fn validate_declarations(server: &ServerConfig) -> Result<(), NetstateError>
     collect_unique(&server.policies, KIND_POLICY)?;
     let posture_check_names = collect_unique(&server.posture_checks, KIND_POSTURE_CHECK)?;
     collect_unique(&server.networks, KIND_NETWORK)?;
+    collect_unique(&server.nameserver_groups, KIND_NAMESERVER_GROUP)?;
 
     for group in &server.groups {
         let mut members = HashSet::new();
@@ -123,6 +126,21 @@ pub fn validate_declarations(server: &ServerConfig) -> Result<(), NetstateError>
                         },
                     ));
                 }
+            }
+        }
+    }
+
+    for group in &server.nameserver_groups {
+        for distribution_group in &group.groups {
+            if !group_names.contains(distribution_group) {
+                return Err(NetstateError::Resource(
+                    ResourceError::UnresolvedReference {
+                        resource: KIND_NAMESERVER_GROUP.to_string(),
+                        resource_name: group.name.clone(),
+                        referenced_kind: KIND_GROUP.to_string(),
+                        referenced_name: distribution_group.clone(),
+                    },
+                ));
             }
         }
     }

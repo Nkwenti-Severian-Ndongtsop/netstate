@@ -92,6 +92,7 @@ nav:
       - Policies: resources/policies.md
       - Posture checks: resources/posture-checks.md
       - Networks: resources/networks.md
+      - Nameserver groups: resources/nameserver-groups.md
   - CLI reference: cli-reference.md
   - Deployment:
       - Overview: deployment/index.md

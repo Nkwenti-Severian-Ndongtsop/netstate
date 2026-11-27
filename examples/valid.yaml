@@ -91,3 +91,13 @@ networks:
         metric: 100
         masquerade: true
         enabled: true
+
+nameserver_groups:
+  - name: prod-dns
+    description: Production resolvers
+    nameservers:
+      - ip: 8.8.8.8
+        port: 53
+    groups:
+      - prod-servers
+    primary: true
