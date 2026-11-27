@@ -1,20 +1,22 @@
 use std::collections::HashMap;
 
 use crate::api::client::NetBirdClient;
+use crate::api::networks::LiveNetwork;
 use crate::config::server::ServerConfig;
 use crate::config::tool::ToolConfig;
 use crate::engine::diff::{
-    classify_groups, classify_policies, classify_posture_checks, ResourceStatus,
+    classify_groups, classify_networks, classify_policies, classify_posture_checks, ResourceStatus,
 };
 use crate::engine::state::{
-    now_epoch_secs, policy_spec_hash, posture_check_spec_hash, Decision, HistoryEvent, Ledger,
-    Origin,
+    network_spec_hash, now_epoch_secs, policy_spec_hash, posture_check_spec_hash, Decision,
+    HistoryEvent, Ledger, Origin,
 };
 use crate::engine::{
     dependency,
-    kinds::{KIND_GROUP, KIND_POLICY, KIND_POSTURE_CHECK},
+    kinds::{KIND_GROUP, KIND_NETWORK, KIND_POLICY, KIND_POSTURE_CHECK},
 };
 use crate::errors::NetstateError;
+use crate::resources::network::declared_network_spec;
 use crate::resources::policy::declared_policy_spec;
 
 /// Result of a read-only analysis pass over the live org.
@@ -32,6 +34,10 @@ pub struct Scan {
     pub policy_id_by_name: HashMap<String, String>,
     /// Live posture check name → API id, for policy source references.
     pub posture_check_id_by_name: HashMap<String, String>,
+    /// Live network name → API id, for reconciling nested resources/routers.
+    pub network_id_by_name: HashMap<String, String>,
+    /// Live networks with their nested resources and routers.
+    pub live_networks: Vec<LiveNetwork>,
     /// Live policy name → posture check ids. Used to preserve references when
     /// posture checks are out of the managed scope.
     pub live_policy_posture_checks: HashMap<String, Vec<String>>,
@@ -74,12 +80,13 @@ pub async fn scan(
     let group_enabled = scope_enabled(tool, KIND_GROUP);
     let policy_enabled = scope_enabled(tool, KIND_POLICY);
     let posture_check_enabled = scope_enabled(tool, KIND_POSTURE_CHECK);
+    let network_enabled = scope_enabled(tool, KIND_NETWORK);
 
-    if !group_enabled && !policy_enabled && !posture_check_enabled {
+    if !group_enabled && !policy_enabled && !posture_check_enabled && !network_enabled {
         tracing::info!(
-            "no resource kinds are in scope (add \"group\", \"policy\", and/or \
-             \"posture_check\" to the tool config's resources list to enable \
-             reconciliation)"
+            "no resource kinds are in scope (add \"group\", \"policy\", \
+             \"posture_check\", and/or \"network\" to the tool config's resources \
+             list to enable reconciliation)"
         );
         return Ok(Scan {
             statuses: Vec::new(),
@@ -87,6 +94,8 @@ pub async fn scan(
             peer_id_by_name: HashMap::new(),
             policy_id_by_name: HashMap::new(),
             posture_check_id_by_name: HashMap::new(),
+            network_id_by_name: HashMap::new(),
+            live_networks: Vec::new(),
             live_policy_posture_checks: HashMap::new(),
             posture_checks_managed: posture_check_enabled,
             new_pending: Vec::new(),
@@ -117,11 +126,13 @@ pub async fn scan(
     dependency::validate_declarations(server)?;
 
     // Groups are needed to reconcile policies (rule sources/destinations must
-    // resolve to group ids), so fetching groups is driven by either kind.
-    let groups_needed = group_enabled || policy_enabled;
-    let peers_needed = group_enabled;
+    // resolve to group ids) and networks (resource/routing group ids), so
+    // fetching groups is driven by any of those kinds. Peers are needed for
+    // group membership and for network router peer references.
+    let groups_needed = group_enabled || policy_enabled || network_enabled;
+    let peers_needed = group_enabled || network_enabled;
 
-    let (live_groups, live_peers, live_policies, live_posture_checks) = tokio::try_join!(
+    let (live_groups, live_peers, live_policies, live_posture_checks, live_networks) = tokio::try_join!(
         async {
             if groups_needed {
                 client.list_groups().await
@@ -146,6 +157,13 @@ pub async fn scan(
         async {
             if posture_check_enabled {
                 client.list_posture_checks().await
+            } else {
+                Ok(Vec::new())
+            }
+        },
+        async {
+            if network_enabled {
+                client.list_live_networks().await
             } else {
                 Ok(Vec::new())
             }
@@ -175,6 +193,21 @@ pub async fn scan(
     let posture_check_names_by_id: HashMap<String, String> = live_posture_checks
         .iter()
         .map(|c| (c.id.clone(), c.name.clone()))
+        .collect();
+
+    let network_id_by_name: HashMap<String, String> = live_networks
+        .iter()
+        .map(|n| (n.network.name.clone(), n.network.id.clone()))
+        .collect();
+
+    let group_names_by_id: HashMap<String, String> = live_groups
+        .iter()
+        .map(|g| (g.id.clone(), g.name.clone()))
+        .collect();
+
+    let peer_names_by_id: HashMap<String, String> = live_peers
+        .iter()
+        .map(|p| (p.id.clone(), p.name.clone()))
         .collect();
 
     let live_policy_posture_checks: HashMap<String, Vec<String>> = live_policies
@@ -279,6 +312,15 @@ pub async fn scan(
             ledger,
         ));
     }
+    if network_enabled {
+        statuses.extend(classify_networks(
+            &server.networks,
+            &live_networks,
+            &group_names_by_id,
+            &peer_names_by_id,
+            ledger,
+        ));
+    }
 
     let new_pending = stage_ledger(server, &statuses, ledger);
 
@@ -288,6 +330,8 @@ pub async fn scan(
         peer_id_by_name,
         policy_id_by_name,
         posture_check_id_by_name,
+        network_id_by_name,
+        live_networks,
         live_policy_posture_checks,
         posture_checks_managed: posture_check_enabled,
         new_pending,
@@ -344,6 +388,19 @@ pub fn stage_ledger(
         entry.declared_hash = Some(hash.clone());
 
         if is_in_sync(statuses, KIND_POSTURE_CHECK, &check.name) {
+            entry.applied_hash = Some(hash);
+            entry.origin = Origin::Declared;
+            entry.decision = Decision::Applied;
+        }
+    }
+
+    for network in &server.networks {
+        let key = Ledger::key(KIND_NETWORK, &network.name);
+        let hash = network_spec_hash(&declared_network_spec(network));
+        let entry = ledger.entry_mut_or_default(&key);
+        entry.declared_hash = Some(hash.clone());
+
+        if is_in_sync(statuses, KIND_NETWORK, &network.name) {
             entry.applied_hash = Some(hash);
             entry.origin = Origin::Declared;
             entry.decision = Decision::Applied;

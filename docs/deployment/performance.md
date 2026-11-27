@@ -103,7 +103,7 @@ happened during testing on k3s.
 
 Use one of these:
 
-- **Immutable tags per release**, such as `0.2.0`, so `IfNotPresent` is safe.
+- **Immutable tags per release**, such as `0.3.0`, so `IfNotPresent` is safe.
 - **`pullPolicy: Always`** while iterating on a fixed tag.
 
 The release pipeline publishes one immutable tag per version. Prefer it.

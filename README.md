@@ -15,7 +15,8 @@ of silent surprises.
 
 ## What it does
 
-- Declare `groups`, `peers`, `policies`, and `posture_checks` as plain YAML.
+- Declare `groups`, `peers`, `policies`, `posture_checks`, and `networks` as
+  plain YAML.
 - Run `netstate apply` to reconcile NetBird with that declaration.
 - Detect dashboard changes, record them in a ledger, and stage them as `pending`
   for an explicit `keep` or `discard` decision.
@@ -88,6 +89,8 @@ mkdocs serve
 - **Posture checks.** Reusable device conditions (client version, OS version,
   location, network range, running process, or certificate) that policies can
   require for their source groups.
+- **Networks.** Remote address resources (hosts, subnets, domains) and the
+  routers that advertise them, including per-network drift and review.
 - **Ledger.** `state.json` records origin, decision, and history for every
   resource. Inspect it with `netstate history`.
 - **Notifications.** New pending manual changes can be posted to a Discord

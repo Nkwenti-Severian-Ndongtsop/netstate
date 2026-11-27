@@ -6,8 +6,8 @@ description: >-
   server.yaml checked into git, and surfaces manual dashboard changes for
   review (Discord notification + state ledger).
 type: application
-version: 0.2.0
-appVersion: "0.2.0"
+version: 0.3.0
+appVersion: "0.3.0"
 kubeVersion: ">=1.21.0-0"
 keywords:
   - netbird
@@ -23,6 +23,6 @@ maintainers:
 annotations:
   artifacthub.io/changes: |
     - kind: added
-      description: Posture checks, policy posture references, and a modular per-resource engine
+      description: NetBird networks with address resources, routers, and nested drift detection
     - kind: changed
-      description: Engine split into per-resource diff/apply modules with a shared applier layer
+      description: Network resources and routers are reconciled as one reviewable unit

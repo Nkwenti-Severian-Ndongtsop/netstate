@@ -1,8 +1,10 @@
 mod groups;
+mod networks;
 mod policies;
 mod posture_checks;
 
 pub use groups::classify_groups;
+pub use networks::{classify_networks, live_network_spec, summarize_network_spec};
 pub use policies::{classify_policies, live_policy_spec, policy_specs_equal};
 pub use posture_checks::classify_posture_checks;
 

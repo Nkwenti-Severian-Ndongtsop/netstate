@@ -1,6 +1,6 @@
 # Resource reference
 
-NetState manages three kinds of NetBird resources. This section is the complete
+NetState manages five kinds of NetBird resources. This section is the complete
 YAML reference for each one.
 
 | Resource | Managed | Declared under | Purpose |
@@ -9,6 +9,7 @@ YAML reference for each one.
 | Peer | No, read-only | `peers:` | A device enrolled in NetBird. |
 | Policy | Yes | `policies:` | A firewall rule set that references groups and posture checks. |
 | Posture check | Yes | `posture_checks:` | Device conditions a policy can require for its source groups. |
+| Network | Yes | `networks:` | Remote address resources and the routers that advertise them. |
 
 ## Dependency order
 
@@ -17,12 +18,17 @@ flowchart LR
     P["peers"] --> G["groups"]
     G --> R["policies"]
     C["posture checks"] --> R
+    P --> N["networks"]
+    G --> N
 ```
 
 - A group can only reference peers that are declared under `peers:`.
 - A policy can only reference groups that are declared under `groups:`.
 - A policy can only reference posture checks that are declared under
   `posture_checks:`.
+- A network resource can only reference groups that are declared under
+  `groups:`. A network router can reference a declared peer or declared peer
+  groups.
 - NetState validates the whole graph before it calls the NetBird API.
 
 ## How to read these pages
@@ -98,6 +104,17 @@ posture_checks:
     checks:
       nb_version_check:
         min_version: "0.28.0"
+
+networks:
+  - name: office
+    description: Office LAN
+    resources:
+      - name: office-subnet
+        address: 192.168.10.0/24
+        groups: [prod-servers]
+    routers:
+      - peer: web-01
+        metric: 100
 ```
 
 ## Pages
@@ -106,3 +123,4 @@ posture_checks:
 - [Peers](peers.md): read-only peers and duplicate-name handling.
 - [Policies](policies.md): policies, rules, protocols, ports, and examples.
 - [Posture checks](posture-checks.md): device conditions and policy references.
+- [Networks](networks.md): address resources, routers, and nested drift behavior.

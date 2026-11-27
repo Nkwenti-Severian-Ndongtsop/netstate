@@ -69,9 +69,9 @@ are recorded in [ADRs](../../adr/README.md).
      NetState banner) and review the new Kubernetes/Helm + Notifications pages.
    - Document the release flow once the pipeline exists.
 
-4. **Next resource: Networks.**
-   - NetBird deprecates the older routes API in favor of networks. Add a
-     `network` resource next, then DNS nameservers and setup keys.
+4. **Next resource: DNS nameservers.**
+   - [x] Networks: address resources, routers, nested drift, review/restore.
+   - Add DNS nameserver groups and settings next, then setup keys.
 
 5. **Optional, later.**
    - `--fail-on-pending` as the hard CI gate in the Job args (currently the

@@ -2,6 +2,7 @@ use std::path::Path;
 
 use crate::config::errors::ConfigError;
 use crate::resources::group::Group;
+use crate::resources::network::Network;
 use crate::resources::peer::Peer;
 use crate::resources::policy::Policy;
 use crate::resources::posture_check::PostureCheck;
@@ -20,6 +21,8 @@ pub struct ServerConfig {
     pub policies: Vec<Policy>,
     #[serde(default)]
     pub posture_checks: Vec<PostureCheck>,
+    #[serde(default)]
+    pub networks: Vec<Network>,
 }
 
 /// Load server configuration from a path (file or directory).
@@ -44,6 +47,7 @@ fn load_dir(dir: &Path) -> Result<ServerConfig, ConfigError> {
     let mut peers = Vec::new();
     let mut policies = Vec::new();
     let mut posture_checks = Vec::new();
+    let mut networks = Vec::new();
 
     let entries = std::fs::read_dir(dir).map_err(|e| ConfigError::FileUnreadable {
         path: dir.display().to_string(),
@@ -68,6 +72,7 @@ fn load_dir(dir: &Path) -> Result<ServerConfig, ConfigError> {
             peers.extend(cfg.peers);
             policies.extend(cfg.policies);
             posture_checks.extend(cfg.posture_checks);
+            networks.extend(cfg.networks);
         }
     }
 
@@ -76,6 +81,7 @@ fn load_dir(dir: &Path) -> Result<ServerConfig, ConfigError> {
         peers,
         policies,
         posture_checks,
+        networks,
     })
 }
 
@@ -103,6 +109,9 @@ fn load_file(path: &Path) -> Result<ServerConfig, ConfigError> {
     }
     for posture_check in &mut cfg.posture_checks {
         posture_check.source_file = Some(path.display().to_string());
+    }
+    for network in &mut cfg.networks {
+        network.source_file = Some(path.display().to_string());
     }
 
     Ok(cfg)

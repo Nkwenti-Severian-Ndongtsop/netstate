@@ -15,7 +15,7 @@ where
 }
 
 /// Reference to a group carried inside a policy rule's sources/destinations.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GroupRef {
     pub id: String,
     #[serde(default)]

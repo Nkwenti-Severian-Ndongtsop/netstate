@@ -11,23 +11,25 @@ netstate ./config plan
 
 ## Structure
 
-The file has three optional top-level keys:
+The file has five optional top-level keys:
 
 ```yaml
 groups: []
 peers: []
 policies: []
 posture_checks: []
+networks: []
 ```
 
 | Key | Type | Required | Default | Purpose |
 | --- | --- | --- | --- | --- |
 | `groups` | list | no | `[]` | Groups and their peer membership. |
-| `peers` | list | no | `[]` | Peer names referenced by groups. |
+| `peers` | list | no | `[]` | Peer names referenced by groups and network routers. |
 | `policies` | list | no | `[]` | Access policies that reference groups and posture checks. |
 | `posture_checks` | list | no | `[]` | Device conditions that policies can require. |
+| `networks` | list | no | `[]` | Remote address resources and the routers that advertise them. |
 
-All four keys may be omitted. An empty file is valid, but it manages nothing.
+All five keys may be omitted. An empty file is valid, but it manages nothing.
 
 ## Resource order and dependencies
 
@@ -38,13 +40,18 @@ flowchart LR
     P["peers"] --> G["groups"]
     G --> R["policies"]
     C["posture checks"] --> R
+    P --> N["networks"]
+    G --> N
 ```
 
 - Peers must be declared before groups can reference them.
 - Groups must be declared before policies can reference them.
 - Posture checks must be declared before policies can reference them.
+- Network resources may only reference declared groups; network routers may
+  reference a declared peer or declared peer groups.
 - NetState validates the whole graph before it makes any API call.
-- On apply, posture checks and groups are reconciled before policies.
+- On apply, posture checks and groups are reconciled before networks and
+  policies.
 
 ## Names
 
@@ -54,7 +61,9 @@ Every resource has a `name`:
 - NetBird accepts any non-empty string, including spaces, symbols, unicode, and
   slashes. NetState follows the same rule.
 - Names must be unique within their kind: no two groups with the same name, no
-  two peers with the same name, and no two policies with the same name.
+  two peers with the same name, and no two policies with the same name. Network
+  resource names must be unique within their network; routers are matched by
+  peer or peer-group identity, so duplicates are rejected.
 
 Duplicate names are rejected during validation.
 

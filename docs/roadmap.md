@@ -5,15 +5,15 @@ what is deliberately out of scope for now.
 
 ## Current release
 
-**v0.2.0** is the current release. It adds posture checks, policy posture
-references, and the modular per-resource reconciliation engine.
+**v0.3.0** is the current release. It adds NetBird networks: address resources,
+routers, nested drift detection, and reviewable restore/delete behavior.
 
 ## Shipped
 
 ### Core
 
 - `validate`, `plan`, `apply`, `review`, `history`, and `ping` commands.
-- Groups, peer membership, policies, and posture checks.
+- Groups, peer membership, policies, posture checks, and networks.
 - A review ledger that records manual changes and human decisions.
 - Dependency validation before any API call.
 - Idempotent apply with bounded concurrency.
@@ -62,8 +62,6 @@ every change.
 
 ## Later
 
-- **Networks.** The next resource after posture checks. NetBird deprecates the
-  older routes API in favor of networks, so NetState will target networks.
 - **DNS nameservers.** Manage nameserver groups and DNS settings.
 - **Setup keys.** Enrollment tokens, treated carefully because they are
   security-sensitive.
@@ -78,6 +76,7 @@ every change.
 
 | Version | Highlights |
 | --- | --- |
+| `0.3.0` | Networks: address resources, routers, and reviewable drift. |
 | `0.2.0` | Posture checks, policy posture references, modular per-resource engine, automated changelog. |
 | `0.1.1` | TLS advisory fixes, release pipeline, documentation site. |
 | `0.1.0` | First public release: groups, peers, policies, ledger, Discord, Helm chart. |

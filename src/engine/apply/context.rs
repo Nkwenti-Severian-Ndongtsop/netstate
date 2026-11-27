@@ -31,6 +31,8 @@ pub(crate) struct BatchCtx<'a> {
     pub ledger: &'a mut Ledger,
     /// Live group ids plus any groups created in this run.
     pub group_id_by_name: &'a mut HashMap<String, String>,
+    /// Live peer name → id. Peers are never created by netstate.
+    pub peer_id_by_name: &'a HashMap<String, String>,
     /// Live posture check ids plus any created in this run.
     pub posture_check_id_by_name: &'a mut HashMap<String, String>,
 }

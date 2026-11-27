@@ -1,6 +1,6 @@
 use std::collections::HashSet;
 
-use super::{KIND_GROUP, KIND_PEER, KIND_POLICY, KIND_POSTURE_CHECK};
+use super::{KIND_GROUP, KIND_NETWORK, KIND_PEER, KIND_POLICY, KIND_POSTURE_CHECK};
 use crate::config::server::ServerConfig;
 use crate::errors::NetstateError;
 use crate::resources::errors::ResourceError;
@@ -25,11 +25,11 @@ use crate::resources::Resource;
 /// peer names only within their own kind; the resolver checks each kind
 /// separately.
 pub fn validate_declarations(server: &ServerConfig) -> Result<(), NetstateError> {
-    collect_unique(&server.groups, KIND_GROUP)?;
-    collect_unique(&server.peers, KIND_PEER)?;
     let group_names = collect_unique(&server.groups, KIND_GROUP)?;
+    let peer_names = collect_unique(&server.peers, KIND_PEER)?;
     collect_unique(&server.policies, KIND_POLICY)?;
     let posture_check_names = collect_unique(&server.posture_checks, KIND_POSTURE_CHECK)?;
+    collect_unique(&server.networks, KIND_NETWORK)?;
 
     for group in &server.groups {
         let mut members = HashSet::new();
@@ -74,6 +74,50 @@ pub fn validate_declarations(server: &ServerConfig) -> Result<(), NetstateError>
                         ResourceError::UnresolvedReference {
                             resource: KIND_POLICY.to_string(),
                             resource_name: policy.name.clone(),
+                            referenced_kind: KIND_GROUP.to_string(),
+                            referenced_name: group_name.clone(),
+                        },
+                    ));
+                }
+            }
+        }
+    }
+
+    for network in &server.networks {
+        for resource in &network.resources {
+            for group_name in &resource.groups {
+                if !group_names.contains(group_name) {
+                    return Err(NetstateError::Resource(
+                        ResourceError::UnresolvedReference {
+                            resource: KIND_NETWORK.to_string(),
+                            resource_name: network.name.clone(),
+                            referenced_kind: KIND_GROUP.to_string(),
+                            referenced_name: group_name.clone(),
+                        },
+                    ));
+                }
+            }
+        }
+
+        for router in &network.routers {
+            if let Some(peer) = &router.peer {
+                if !peer_names.contains(peer) {
+                    return Err(NetstateError::Resource(
+                        ResourceError::UnresolvedReference {
+                            resource: KIND_NETWORK.to_string(),
+                            resource_name: network.name.clone(),
+                            referenced_kind: KIND_PEER.to_string(),
+                            referenced_name: peer.clone(),
+                        },
+                    ));
+                }
+            }
+            for group_name in &router.peer_groups {
+                if !group_names.contains(group_name) {
+                    return Err(NetstateError::Resource(
+                        ResourceError::UnresolvedReference {
+                            resource: KIND_NETWORK.to_string(),
+                            resource_name: network.name.clone(),
                             referenced_kind: KIND_GROUP.to_string(),
                             referenced_name: group_name.clone(),
                         },

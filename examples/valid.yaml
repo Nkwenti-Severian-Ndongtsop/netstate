@@ -76,3 +76,18 @@ policies:
         destinations:
           - prod-servers
           - staging-servers
+networks:
+  - name: prod-lan
+    description: Production LAN reachable through the fleet
+    resources:
+      - name: prod-subnet
+        description: Production subnet
+        address: 10.20.0.0/24
+        enabled: true
+        groups:
+          - prod-servers
+    routers:
+      - peer: web-01
+        metric: 100
+        masquerade: true
+        enabled: true
