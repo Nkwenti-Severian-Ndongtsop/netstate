@@ -14,6 +14,10 @@ the git history. Do not edit it by hand: commit messages are the source of truth
 
 - Add NetBird network reconciliation _(networks)_ ([`99f3a03`](https://github.com/Nkwenti-Severian-Ndongtsop/netstate/commit/99f3a03d8242618d5ede6d6b29d7cbd5e8a8eea0))
 
+### Documentation
+
+- Refresh for v0.3.0 _(changelog)_ ([`7a57455`](https://github.com/Nkwenti-Severian-Ndongtsop/netstate/commit/7a5745564973f5cb5864ab4fd9e8d1b41974c874))
+
 ## [0.2.0] - 2026-11-26
 
 ### Added
