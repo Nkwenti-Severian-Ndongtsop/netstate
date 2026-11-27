@@ -8,6 +8,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 This file is generated automatically by [`git-cliff`](https://git-cliff.org) from
 the git history. Do not edit it by hand: commit messages are the source of truth.
 
+## [0.3.0] - 2026-11-27
+
+### Added
+
+- Add NetBird network reconciliation _(networks)_ ([`99f3a03`](https://github.com/Nkwenti-Severian-Ndongtsop/netstate/commit/99f3a03d8242618d5ede6d6b29d7cbd5e8a8eea0))
+
 ## [0.2.0] - 2026-11-26
 
 ### Added

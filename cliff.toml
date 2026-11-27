@@ -48,6 +48,9 @@ sort_commits = "oldest"
 # First match wins. Keep narrower documentation/testing/CI/security rules
 # before the broad `Add`/`Update` buckets.
 commit_parsers = [
+  # Automated changelog refresh commits do not belong in the next changelog.
+  { message = "\\[skip ci\\]", skip = true },
+
   # --- Conventional Commits (new work) ---
   { message = "^feat", group = "Added" },
   { message = "^fix", group = "Fixed" },
