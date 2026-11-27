@@ -50,6 +50,7 @@ fn server_config(dns_settings: Option<DnsSettings>) -> ServerConfig {
         networks: vec![],
         nameserver_groups: vec![],
         dns_settings,
+        setup_keys: vec![],
     }
 }
 

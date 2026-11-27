@@ -95,6 +95,8 @@ mkdocs serve
   distributed to declared groups.
 - **DNS settings.** The account-level disabled-management group list, as a
   declarative singleton.
+- **Setup keys.** Enrollment tokens with auto-assigned groups. Secrets are
+  never stored or logged.
 - **Ledger.** `state.json` records origin, decision, and history for every
   resource. Inspect it with `netstate history`.
 - **Notifications.** New pending manual changes can be posted to a Discord

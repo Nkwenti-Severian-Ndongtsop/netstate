@@ -7,4 +7,5 @@ pub mod networks;
 pub mod peers;
 pub mod policies;
 pub mod posture_checks;
+pub mod setup_keys;
 pub mod transport;

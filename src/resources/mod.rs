@@ -7,6 +7,7 @@ pub mod network;
 pub mod peer;
 pub mod policy;
 pub mod posture_check;
+pub mod setup_key;
 
 use crate::resources::errors::ResourceError;
 
@@ -20,6 +21,7 @@ pub const KIND_POSTURE_CHECK: &str = "posture_check";
 pub const KIND_NETWORK: &str = "network";
 pub const KIND_NAMESERVER_GROUP: &str = "nameserver_group";
 pub const KIND_DNS_SETTINGS: &str = "dns_settings";
+pub const KIND_SETUP_KEY: &str = "setup_key";
 
 /// Common surface for every declarable NetBird resource.
 ///

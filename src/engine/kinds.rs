@@ -5,5 +5,5 @@
 /// avoiding a resources → engine dependency.
 pub use crate::resources::{
     KIND_DNS_SETTINGS, KIND_GROUP, KIND_NAMESERVER_GROUP, KIND_NETWORK, KIND_PEER, KIND_POLICY,
-    KIND_POSTURE_CHECK,
+    KIND_POSTURE_CHECK, KIND_SETUP_KEY,
 };

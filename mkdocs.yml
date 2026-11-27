@@ -94,6 +94,7 @@ nav:
       - Networks: resources/networks.md
       - Nameserver groups: resources/nameserver-groups.md
       - DNS settings: resources/dns-settings.md
+      - Setup keys: resources/setup-keys.md
   - CLI reference: cli-reference.md
   - Deployment:
       - Overview: deployment/index.md

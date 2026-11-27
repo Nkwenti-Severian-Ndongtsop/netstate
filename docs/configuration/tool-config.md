@@ -45,7 +45,7 @@ netstate --config ./netstate.config.json ./server.yaml plan
 
 **Type:** array of strings  
 **Default:** `[]`  
-**Values:** `"group"`, `"posture_check"`, `"policy"`, `"network"`, `"nameserver_group"`, `"dns_settings"`
+**Values:** `"group"`, `"posture_check"`, `"policy"`, `"network"`, `"nameserver_group"`, `"dns_settings"`, `"setup_key"`
 
 The resource kinds NetState manages.
 

@@ -78,6 +78,7 @@ fn cmd_validate(path: &Path) -> Result<(), NetstateError> {
         networks = server_config.networks.len(),
         nameserver_groups = server_config.nameserver_groups.len(),
         dns_settings = server_config.dns_settings.is_some(),
+        setup_keys = server_config.setup_keys.len(),
         "config loaded"
     );
 
@@ -86,14 +87,15 @@ fn cmd_validate(path: &Path) -> Result<(), NetstateError> {
     engine::dependency::validate_declarations(&server_config)?;
 
     println!(
-        "Validation passed: {} groups, {} peers, {} policies, {} posture checks, {} networks, {} nameserver groups, {} dns settings.",
+        "Validation passed: {} groups, {} peers, {} policies, {} posture checks, {} networks, {} nameserver groups, {} dns settings, {} setup keys.",
         server_config.groups.len(),
         server_config.peers.len(),
         server_config.policies.len(),
         server_config.posture_checks.len(),
         server_config.networks.len(),
         server_config.nameserver_groups.len(),
-        usize::from(server_config.dns_settings.is_some())
+        usize::from(server_config.dns_settings.is_some()),
+        server_config.setup_keys.len()
     );
     Ok(())
 }

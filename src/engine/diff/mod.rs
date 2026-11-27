@@ -4,6 +4,7 @@ mod nameserver_groups;
 mod networks;
 mod policies;
 mod posture_checks;
+mod setup_keys;
 
 pub use dns_settings::{classify_dns_settings, live_dns_settings_spec};
 pub use groups::classify_groups;
@@ -13,6 +14,7 @@ pub use nameserver_groups::{
 pub use networks::{classify_networks, live_network_spec, summarize_network_spec};
 pub use policies::{classify_policies, live_policy_spec, policy_specs_equal};
 pub use posture_checks::classify_posture_checks;
+pub use setup_keys::{classify_setup_keys, live_setup_key_spec};
 
 /// How a declared resource relates to its live NetBird state, uniformly
 /// across resource kinds (groups, policies, posture checks, ...).

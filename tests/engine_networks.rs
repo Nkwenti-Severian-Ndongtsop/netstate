@@ -119,6 +119,7 @@ fn server_config(networks: Vec<Network>) -> ServerConfig {
         networks,
         nameserver_groups: vec![],
         dns_settings: None,
+        setup_keys: vec![],
     }
 }
 

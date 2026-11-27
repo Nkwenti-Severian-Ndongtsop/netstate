@@ -41,7 +41,7 @@ serverConfig: |
 # Settings rendered into netstate.config.json.
 toolConfig:
   # Which NetBird resource kinds to reconcile.
-  resources: ["group", "policy"]   # add "posture_check", "network", "nameserver_group", or "dns_settings"
+  resources: ["group", "policy"]   # add "posture_check", "network", "nameserver_group", "dns_settings", or "setup_key"
   manualChanges:
     # "review", stage manual changes as pending, alert via Discord (default).
     # "reject", auto-revert to the declared state without staging.

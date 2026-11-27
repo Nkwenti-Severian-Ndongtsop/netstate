@@ -105,3 +105,12 @@ nameserver_groups:
 dns_settings:
   disabled_management_groups:
     - ops
+
+setup_keys:
+  - name: ops-enrollment
+    type: reusable
+    expires_in: 2592000
+    auto_groups:
+      - ops
+    usage_limit: 5
+    ephemeral: true

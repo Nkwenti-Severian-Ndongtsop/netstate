@@ -26,7 +26,7 @@ flowchart LR
 
 ## Resource kinds
 
-NetState works with seven kinds of resources:
+NetState works with eight kinds of resources:
 
 | Kind | Managed by NetState | What it represents |
 | --- | --- | --- |
@@ -37,12 +37,13 @@ NetState works with seven kinds of resources:
 | `network` | Yes | Remote address resources and the routers that advertise them. |
 | `nameserver_group` | Yes | DNS resolvers distributed to selected groups. |
 | `dns_settings` | Yes | Account-level DNS management switches (singleton). |
+| `setup_key` | Yes | Enrollment tokens with auto-assigned groups. |
 
 Peers must already exist. NetState reads them and reconciles which groups they
 belong to, but it never creates, renames, or deletes a peer.
 
-Groups, policies, posture checks, networks, nameserver groups, and DNS settings
-are managed. NetState creates missing ones, restores their declared
+Groups, policies, posture checks, networks, nameserver groups, DNS settings, and
+setup keys are managed. NetState creates missing ones, restores their declared
 configuration, and removes manual resources when you ask it to.
 
 ## How a resource is classified
@@ -144,7 +145,8 @@ scheduled runs.
 - It does not delete manual policies automatically.
 - It does not accept policies with more than one rule, because the NetBird API
   currently applies only the first rule.
-- It does not manage setup keys yet. See the [roadmap](roadmap.md).
+- It never stores or logs setup-key secrets; see
+  [setup keys](resources/setup-keys.md).
 
 ## A safe mental model
 

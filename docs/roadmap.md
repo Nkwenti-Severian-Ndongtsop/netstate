@@ -5,8 +5,8 @@ what is deliberately out of scope for now.
 
 ## Current release
 
-**v0.5.0** is the current release. It adds the account-level DNS settings
-singleton (`disabled_management_groups`).
+**v0.6.0** is the current release. It adds setup keys with lifecycle
+reconciliation and safe secret handling.
 
 ## Shipped
 
@@ -14,7 +14,7 @@ singleton (`disabled_management_groups`).
 
 - `validate`, `plan`, `apply`, `review`, `history`, and `ping` commands.
 - Groups, peer membership, policies, posture checks, networks, DNS nameserver
-  groups, and the DNS settings singleton.
+  groups, the DNS settings singleton, and setup keys.
 - A review ledger that records manual changes and human decisions.
 - Dependency validation before any API call.
 - Idempotent apply with bounded concurrency.
@@ -63,8 +63,6 @@ every change.
 
 ## Later
 
-- **Setup keys.** Enrollment tokens, treated carefully because they are
-  security-sensitive.
 - **Git write-back for the ledger.** Store `state.json` in git while excluding
   it from ArgoCD syncs, so decisions are versioned without a sync loop.
 - **A Kubernetes operator.** Watch a custom resource and reconcile continuously,
@@ -76,6 +74,7 @@ every change.
 
 | Version | Highlights |
 | --- | --- |
+| `0.6.0` | Setup keys: lifecycle, auto-groups, revocation, secret-safe handling. |
 | `0.5.0` | DNS settings singleton: declarative `disabled_management_groups`. |
 | `0.4.0` | DNS nameserver groups: resolvers, primary/match-domain routing, review. |
 | `0.3.0` | Networks: address resources, routers, and reviewable drift. |

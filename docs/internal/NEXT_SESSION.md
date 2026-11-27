@@ -20,18 +20,18 @@ Commands: `validate`, `plan`, `apply`, `review`, `history`, `ping`.
 
 ## 2. Current state
 
-**Release 0.5.0 is prepared, not yet tagged.**
+**Release 0.6.0 is prepared, not yet tagged.**
 
 - `Cargo.toml`, `Cargo.lock`, and `charts/netstate/Chart.yaml`
-  (`version` + `appVersion`) are all at **0.5.0**.
-- `v0.4.0` is published and verified on the k3s VM.
-- `0.5.0` adds the account-level DNS settings singleton
-  (`disabled_management_groups`), API client, review/restore, docs, and tests.
+  (`version` + `appVersion`) are all at **0.6.0**.
+- `v0.5.0` is published and verified.
+- `0.6.0` adds setup keys: create/update/delete, revocation, auto-groups, and
+  secret-safe handling (the plaintext key is never persisted or logged).
 
 **Verified locally (all green):**
 - `cargo fmt -- --check`
 - `cargo clippy --all-targets --all-features` with `-D warnings`
-- `cargo test` — **246 tests**
+- `cargo test` — **264 tests**
 - `cargo run -- validate examples/valid.yaml` (includes a network)
 - `mkdocs build --strict`
 - `helm lint` + `helm template` on the k3s VM.
@@ -58,8 +58,8 @@ Commands: `validate`, `plan`, `apply`, `review`, `history`, `ping`.
 
 1. **Commit the release prep** and open a PR (or commit to `main` if the user
    prefers). Do not tag until the user explicitly approves publishing.
-2. **Tag `v0.5.0`** (`git tag v0.5.0 && git push origin v0.5.0`) and verify:
-   - Release workflow passes, GHCR image and chart `0.5.0` exist.
+2. **Tag `v0.6.0`** (`git tag v0.6.0 && git push origin v0.6.0`) and verify:
+   - Release workflow passes, GHCR image and chart `0.6.0` exist.
    - GitHub Release body is the generated changelog.
    - `CHANGELOG.md` on `main` was updated.
    - Install the `0.2.0` chart on the VM and run a reconcile.
@@ -75,7 +75,8 @@ Commands: `validate`, `plan`, `apply`, `review`, `history`, `ping`.
    `serverConfig` is silently ignored unless `"posture_check"` is added. Either
    include it by default or fail/warn in `src/engine/scan.rs` when declared
    posture checks are out of scope.
-6. **After launch:** multi-arch image, signing/SBOM, then setup keys.
+6. **After launch:** multi-arch image, signing/SBOM, and the optional roadmap
+   items (git write-back, operator, Slack, richer plan output).
 
 ---
 
@@ -121,6 +122,8 @@ tar czf - charts/netstate | multipass exec lithe-snailfish -- \
 | `src/api/nameserver_groups.rs` | Nameserver group API client |
 | `src/resources/dns_settings.rs` | DNS settings singleton + validation |
 | `src/api/dns_settings.rs` | DNS settings API client |
+| `src/resources/setup_key.rs` | Setup key model, validation, secret-safe spec |
+| `src/api/setup_keys.rs` | Setup key API client |
 | `src/engine/apply/` | Per-resource appliers (groups, networks, policies, posture checks) |
 | `src/engine/diff/` | Per-resource diffs (including nested network drift) |
 | `src/config/tool.rs` | `resources` scope + Discord/webhook resolution |

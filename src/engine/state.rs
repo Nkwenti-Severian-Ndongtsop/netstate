@@ -10,6 +10,7 @@ use crate::resources::nameserver_group::NameserverGroupSpec;
 use crate::resources::network::NetworkSpec;
 use crate::resources::policy::PolicySpec;
 use crate::resources::posture_check::PostureChecks;
+use crate::resources::setup_key::SetupKeySpec;
 
 /// Version of the on-disk ledger format.
 pub const STATE_VERSION: u32 = 1;
@@ -40,6 +41,11 @@ pub fn group_spec_hash(name: &str, peers: &[String]) -> String {
 
 /// Canonical hash for a policy's declared/live spec.
 pub fn policy_spec_hash(spec: &PolicySpec) -> String {
+    spec_hash(spec)
+}
+
+/// Canonical hash for a setup key's mutable spec.
+pub fn setup_key_spec_hash(spec: &SetupKeySpec) -> String {
     spec_hash(spec)
 }
 

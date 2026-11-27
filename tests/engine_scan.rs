@@ -48,6 +48,7 @@ fn stage_ledger_marks_in_sync_and_pending() {
         networks: vec![],
         nameserver_groups: vec![],
         dns_settings: None,
+        setup_keys: vec![],
     };
     let mut ledger = Ledger::default();
 
@@ -92,6 +93,7 @@ fn stage_ledger_does_not_restage_resolved_manual() {
         networks: vec![],
         nameserver_groups: vec![],
         dns_settings: None,
+        setup_keys: vec![],
     };
     let mut ledger = Ledger::default();
     ledger.resources.insert(
@@ -127,6 +129,7 @@ fn stage_ledger_reports_pending_change_only_once() {
         networks: vec![],
         nameserver_groups: vec![],
         dns_settings: None,
+        setup_keys: vec![],
     };
     let mut ledger = Ledger::default();
     let statuses = vec![ResourceStatus::ManualNew {

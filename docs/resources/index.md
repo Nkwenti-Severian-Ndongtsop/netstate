@@ -1,6 +1,6 @@
 # Resource reference
 
-NetState manages seven kinds of NetBird resources. This section is the complete
+NetState manages eight kinds of NetBird resources. This section is the complete
 YAML reference for each one.
 
 | Resource | Managed | Declared under | Purpose |
@@ -12,6 +12,7 @@ YAML reference for each one.
 | Network | Yes | `networks:` | Remote address resources and the routers that advertise them. |
 | Nameserver group | Yes | `nameserver_groups:` | DNS resolvers distributed to selected groups. |
 | DNS settings | Yes | `dns_settings:` | Account-level DNS management switch (singleton). |
+| Setup key | Yes | `setup_keys:` | Enrollment token with auto-assigned groups. |
 
 ## Dependency order
 
@@ -24,6 +25,7 @@ flowchart LR
     G --> N
     G --> D["nameserver groups"]
     G --> S["DNS settings"]
+    G --> K["setup keys"]
 ```
 
 - A group can only reference peers that are declared under `peers:`.
@@ -35,6 +37,7 @@ flowchart LR
   groups.
 - A nameserver group's distribution groups must be declared under `groups:`.
 - DNS settings' disabled-management groups must be declared under `groups:`.
+- Setup keys' auto-assigned groups must be declared under `groups:`.
 - NetState validates the whole graph before it calls the NetBird API.
 
 ## How to read these pages
@@ -134,6 +137,14 @@ nameserver_groups:
 dns_settings:
   disabled_management_groups:
     - admins
+
+setup_keys:
+  - name: ci-runners
+    type: reusable
+    expires_in: 2592000
+    auto_groups: [prod-servers]
+    usage_limit: 10
+    ephemeral: true
 ```
 
 ## Pages
@@ -145,3 +156,4 @@ dns_settings:
 - [Networks](networks.md): address resources, routers, and nested drift behavior.
 - [Nameserver groups](nameserver-groups.md): DNS resolvers and distribution groups.
 - [DNS settings](dns-settings.md): account-level DNS management switches.
+- [Setup keys](setup-keys.md): enrollment tokens, lifecycle, and secret handling.

@@ -5,6 +5,7 @@ mod nameserver_groups;
 mod networks;
 mod policies;
 mod posture_checks;
+mod setup_keys;
 
 use crate::api::client::NetBirdClient;
 use crate::config::server::ServerConfig;
@@ -12,7 +13,7 @@ use crate::config::tool::ToolConfig;
 use crate::engine::diff::ResourceStatus;
 use crate::engine::kinds::{
     KIND_DNS_SETTINGS, KIND_GROUP, KIND_NAMESERVER_GROUP, KIND_NETWORK, KIND_POLICY,
-    KIND_POSTURE_CHECK,
+    KIND_POSTURE_CHECK, KIND_SETUP_KEY,
 };
 use crate::engine::scan::{self, NewPending};
 use crate::engine::state::Ledger;
@@ -25,6 +26,7 @@ use nameserver_groups::NameserverGroupApplier;
 use networks::NetworkApplier;
 use policies::PolicyApplier;
 use posture_checks::PostureCheckApplier;
+use setup_keys::SetupKeyApplier;
 
 /// What `apply` intended to do (or did) to a declared/live resource.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -153,6 +155,14 @@ pub async fn apply(
         .cloned()
         .collect();
     apply_batch(&mut ctx, &GroupApplier, &group_statuses, &mut report).await?;
+
+    let setup_key_statuses: Vec<ResourceStatus> = scan
+        .statuses
+        .iter()
+        .filter(|s| s.kind() == KIND_SETUP_KEY)
+        .cloned()
+        .collect();
+    apply_batch(&mut ctx, &SetupKeyApplier, &setup_key_statuses, &mut report).await?;
 
     let dns_settings_statuses: Vec<ResourceStatus> = scan
         .statuses
