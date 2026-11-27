@@ -8,6 +8,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 This file is generated automatically by [`git-cliff`](https://git-cliff.org) from
 the git history. Do not edit it by hand: commit messages are the source of truth.
 
+## [0.6.0] - 2026-11-27
+
+### Added
+
+- Reconcile NetBird setup keys without storing secrets _(setup-keys)_ ([`689530e`](https://github.com/Nkwenti-Severian-Ndongtsop/netstate/commit/689530e18d6bce4563bec747c21eaf1c4f229753))
+
 ## [0.5.0] - 2026-11-27
 
 ### Added
