@@ -8,6 +8,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 This file is generated automatically by [`git-cliff`](https://git-cliff.org) from
 the git history. Do not edit it by hand: commit messages are the source of truth.
 
+## [0.5.0] - 2026-11-27
+
+### Added
+
+- Reconcile account-level DNS settings _(dns-settings)_ ([`f5d2d49`](https://github.com/Nkwenti-Severian-Ndongtsop/netstate/commit/f5d2d4922a0afbb492dfaf6a30fc41a09ff343aa))
+
 ## [0.4.0] - 2026-11-27
 
 ### Added
