@@ -63,6 +63,7 @@ fn empty_config() -> ServerConfig {
         posture_checks: vec![],
         networks: vec![],
         nameserver_groups: vec![],
+        dns_settings: None,
     }
 }
 
@@ -200,6 +201,7 @@ async fn manual_deleted_is_restored_after_discard() {
         posture_checks: vec![],
         networks: vec![],
         nameserver_groups: vec![],
+        dns_settings: None,
     };
     let mut ledger = Ledger::default();
     ledger.resources.insert(
@@ -322,6 +324,7 @@ async fn discarded_membership_drift_restores_declared_members() {
         posture_checks: vec![],
         networks: vec![],
         nameserver_groups: vec![],
+        dns_settings: None,
     };
     let mut ledger = Ledger::default();
     ledger.resources.insert(
@@ -383,6 +386,7 @@ async fn missing_declared_peer_fails_before_apply() {
         posture_checks: vec![],
         networks: vec![],
         nameserver_groups: vec![],
+        dns_settings: None,
     };
     let mut ledger = Ledger::default();
     let client = common::client_for(&server.uri()).await;
@@ -418,6 +422,7 @@ async fn declared_policy_is_created_with_resolved_group_ids() {
         posture_checks: vec![],
         networks: vec![],
         nameserver_groups: vec![],
+        dns_settings: None,
     };
     let mut ledger = Ledger::default();
     let client = common::client_for(&server.uri()).await;
@@ -491,6 +496,7 @@ async fn policy_created_after_group_created_in_same_run() {
         posture_checks: vec![],
         networks: vec![],
         nameserver_groups: vec![],
+        dns_settings: None,
     };
     let mut ledger = Ledger::default();
     let client = common::client_for(&server.uri()).await;
@@ -581,6 +587,7 @@ async fn discarded_policy_drift_is_restored_with_put() {
         posture_checks: vec![],
         networks: vec![],
         nameserver_groups: vec![],
+        dns_settings: None,
     };
     let mut ledger = Ledger::default();
     ledger.resources.insert(
@@ -627,6 +634,7 @@ async fn already_reconciled_apply_makes_no_writes() {
         posture_checks: vec![],
         networks: vec![],
         nameserver_groups: vec![],
+        dns_settings: None,
     };
     let mut ledger = Ledger::default();
     let client = common::client_for(&server.uri()).await;
@@ -728,6 +736,7 @@ async fn second_apply_after_create_is_a_no_op() {
         posture_checks: vec![],
         networks: vec![],
         nameserver_groups: vec![],
+        dns_settings: None,
     };
     let mut ledger = Ledger::default();
     let client = common::client_for(&server.uri()).await;
@@ -790,6 +799,7 @@ async fn many_group_creates_batch_in_one_pass() {
         posture_checks: vec![],
         networks: vec![],
         nameserver_groups: vec![],
+        dns_settings: None,
     };
     let mut ledger = Ledger::default();
     let client = common::client_for(&server.uri()).await;
@@ -835,6 +845,7 @@ async fn writes_stay_within_concurrency_cap() {
         posture_checks: vec![],
         networks: vec![],
         nameserver_groups: vec![],
+        dns_settings: None,
     };
     let mut ledger = Ledger::default();
     let client = common::client_for(&server.uri()).await;
@@ -881,6 +892,7 @@ async fn duplicate_peer_names_fail_fast_as_unreconcilable() {
         posture_checks: vec![],
         networks: vec![],
         nameserver_groups: vec![],
+        dns_settings: None,
     };
     let mut ledger = Ledger::default();
 

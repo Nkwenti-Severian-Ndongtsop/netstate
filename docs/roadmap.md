@@ -5,16 +5,16 @@ what is deliberately out of scope for now.
 
 ## Current release
 
-**v0.4.0** is the current release. It adds DNS nameserver groups with primary
-and match-domain routing, distributed to declared groups.
+**v0.5.0** is the current release. It adds the account-level DNS settings
+singleton (`disabled_management_groups`).
 
 ## Shipped
 
 ### Core
 
 - `validate`, `plan`, `apply`, `review`, `history`, and `ping` commands.
-- Groups, peer membership, policies, posture checks, networks, and DNS
-  nameserver groups.
+- Groups, peer membership, policies, posture checks, networks, DNS nameserver
+  groups, and the DNS settings singleton.
 - A review ledger that records manual changes and human decisions.
 - Dependency validation before any API call.
 - Idempotent apply with bounded concurrency.
@@ -63,8 +63,6 @@ every change.
 
 ## Later
 
-- **DNS settings.** Manage the account-level `disabled_management_groups`
-  setting.
 - **Setup keys.** Enrollment tokens, treated carefully because they are
   security-sensitive.
 - **Git write-back for the ledger.** Store `state.json` in git while excluding
@@ -78,6 +76,7 @@ every change.
 
 | Version | Highlights |
 | --- | --- |
+| `0.5.0` | DNS settings singleton: declarative `disabled_management_groups`. |
 | `0.4.0` | DNS nameserver groups: resolvers, primary/match-domain routing, review. |
 | `0.3.0` | Networks: address resources, routers, and reviewable drift. |
 | `0.2.0` | Posture checks, policy posture references, modular per-resource engine, automated changelog. |

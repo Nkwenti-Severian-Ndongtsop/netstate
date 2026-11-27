@@ -6,8 +6,8 @@ description: >-
   server.yaml checked into git, and surfaces manual dashboard changes for
   review (Discord notification + state ledger).
 type: application
-version: 0.4.0
-appVersion: "0.4.0"
+version: 0.5.0
+appVersion: "0.5.0"
 kubeVersion: ">=1.21.0-0"
 keywords:
   - netbird
@@ -23,6 +23,6 @@ maintainers:
 annotations:
   artifacthub.io/changes: |
     - kind: added
-      description: DNS nameserver groups with primary and match-domain routing
+      description: DNS settings singleton with declarative disabled-management groups
     - kind: changed
-      description: Nameserver groups are reconciled and reviewed like other resources
+      description: DNS settings are reconciled as a first-class reviewed resource

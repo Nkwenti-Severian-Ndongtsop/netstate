@@ -1,3 +1,4 @@
+pub mod dns_settings;
 pub mod errors;
 pub mod group;
 pub mod names;
@@ -18,6 +19,7 @@ pub const KIND_POLICY: &str = "policy";
 pub const KIND_POSTURE_CHECK: &str = "posture_check";
 pub const KIND_NETWORK: &str = "network";
 pub const KIND_NAMESERVER_GROUP: &str = "nameserver_group";
+pub const KIND_DNS_SETTINGS: &str = "dns_settings";
 
 /// Common surface for every declarable NetBird resource.
 ///

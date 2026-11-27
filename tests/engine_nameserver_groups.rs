@@ -72,6 +72,7 @@ fn server_config(nameserver_groups: Vec<NameserverGroup>) -> ServerConfig {
         posture_checks: vec![],
         networks: vec![],
         nameserver_groups,
+        dns_settings: None,
     }
 }
 

@@ -87,7 +87,7 @@ flowchart LR
     ```sh
     helm upgrade --install netstate \
       oci://ghcr.io/nkwenti-severian-ndongtsop/charts/netstate \
-      --version 0.4.0 \
+      --version 0.5.0 \
       --namespace netstate --create-namespace \
       --set existingSecret.name=netstate-secrets
     ```

@@ -11,7 +11,7 @@ netstate ./config plan
 
 ## Structure
 
-The file has six optional top-level keys:
+The file has seven optional top-level keys:
 
 ```yaml
 groups: []
@@ -20,6 +20,7 @@ policies: []
 posture_checks: []
 networks: []
 nameserver_groups: []
+dns_settings: {}
 ```
 
 | Key | Type | Required | Default | Purpose |
@@ -30,8 +31,9 @@ nameserver_groups: []
 | `posture_checks` | list | no | `[]` | Device conditions that policies can require. |
 | `networks` | list | no | `[]` | Remote address resources and the routers that advertise them. |
 | `nameserver_groups` | list | no | `[]` | DNS resolvers distributed to selected groups. |
+| `dns_settings` | object | no | absent | Account-level DNS settings singleton. |
 
-All six keys may be omitted. An empty file is valid, but it manages nothing.
+All seven keys may be omitted. An empty file is valid, but it manages nothing.
 
 ## Resource order and dependencies
 
@@ -45,6 +47,7 @@ flowchart LR
     P --> N["networks"]
     G --> N
     G --> D["nameserver groups"]
+    G --> S["DNS settings"]
 ```
 
 - Peers must be declared before groups can reference them.
@@ -53,9 +56,10 @@ flowchart LR
 - Network resources may only reference declared groups; network routers may
   reference a declared peer or declared peer groups.
 - Nameserver groups may only distribute to declared groups.
+- DNS settings may only disable management for declared groups.
 - NetState validates the whole graph before it makes any API call.
-- On apply, posture checks and groups are reconciled before nameserver groups,
-  networks, and policies.
+- On apply, posture checks and groups are reconciled before DNS settings,
+  nameserver groups, networks, and policies.
 
 ## Names
 

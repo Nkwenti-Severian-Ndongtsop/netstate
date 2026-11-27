@@ -118,6 +118,7 @@ fn server_config(networks: Vec<Network>) -> ServerConfig {
         posture_checks: vec![],
         networks,
         nameserver_groups: vec![],
+        dns_settings: None,
     }
 }
 

@@ -18,8 +18,8 @@ The workflow lives in
 ```sh
 git checkout main
 git pull
-git tag v0.4.0
-git push origin v0.4.0
+git tag v0.5.0
+git push origin v0.5.0
 ```
 
 Pushing a `v*` tag runs the Release workflow, which:
@@ -38,7 +38,7 @@ Pushing a `v*` tag runs the Release workflow, which:
    generated changelog.
 
 You can also run it manually from **Actions > Release > Run workflow** and enter
-a version such as `0.4.0`.
+a version such as `0.5.0`.
 
 ## Changelog
 
@@ -57,7 +57,7 @@ is the source of truth for grouping.
 Regenerate locally:
 
 ```sh
-git cliff --tag v0.4.0 --output CHANGELOG.md          # full history
+git cliff --tag v0.5.0 --output CHANGELOG.md          # full history
 git cliff --latest --strip all                        # this release's notes
 ```
 
@@ -66,7 +66,7 @@ git cliff --latest --strip all                        # this release's notes
 Image:
 
 ```sh
-docker pull ghcr.io/nkwenti-severian-ndongtsop/netstate:0.4.0
+docker pull ghcr.io/nkwenti-severian-ndongtsop/netstate:0.5.0
 ```
 
 Chart:
@@ -74,7 +74,7 @@ Chart:
 ```sh
 helm upgrade --install netstate \
   oci://ghcr.io/nkwenti-severian-ndongtsop/charts/netstate \
-  --version 0.4.0 \
+  --version 0.5.0 \
   --namespace netstate --create-namespace \
   --set existingSecret.name=netstate-secrets
 ```
@@ -88,7 +88,7 @@ the matching image automatically.
   `Cargo.lock` are all set to the Git tag. The release workflow enforces this.
 - Tags are immutable. Do not re-push an existing version. Cut a new one.
 - `0.1.1` and later include the TLS advisory fixes. Prefer the newest release.
-- `0.4.0` is the current release.
+- `0.5.0` is the current release.
 
 ## Package visibility
 
@@ -96,8 +96,8 @@ The GHCR packages are public, so `docker pull` and `helm pull` work without
 authentication:
 
 ```sh
-docker pull ghcr.io/nkwenti-severian-ndongtsop/netstate:0.4.0
-helm pull oci://ghcr.io/nkwenti-severian-ndongtsop/charts/netstate --version 0.4.0
+docker pull ghcr.io/nkwenti-severian-ndongtsop/netstate:0.5.0
+helm pull oci://ghcr.io/nkwenti-severian-ndongtsop/charts/netstate --version 0.5.0
 ```
 
 If you fork the project and create new packages, remember that GHCR packages are

@@ -101,3 +101,7 @@ nameserver_groups:
     groups:
       - prod-servers
     primary: true
+
+dns_settings:
+  disabled_management_groups:
+    - ops

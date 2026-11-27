@@ -1,7 +1,8 @@
 use std::collections::HashSet;
 
 use super::{
-    KIND_GROUP, KIND_NAMESERVER_GROUP, KIND_NETWORK, KIND_PEER, KIND_POLICY, KIND_POSTURE_CHECK,
+    KIND_DNS_SETTINGS, KIND_GROUP, KIND_NAMESERVER_GROUP, KIND_NETWORK, KIND_PEER, KIND_POLICY,
+    KIND_POSTURE_CHECK,
 };
 use crate::config::server::ServerConfig;
 use crate::errors::NetstateError;
@@ -139,6 +140,22 @@ pub fn validate_declarations(server: &ServerConfig) -> Result<(), NetstateError>
                         resource_name: group.name.clone(),
                         referenced_kind: KIND_GROUP.to_string(),
                         referenced_name: distribution_group.clone(),
+                    },
+                ));
+            }
+        }
+    }
+
+    if let Some(settings) = &server.dns_settings {
+        settings.validate()?;
+        for group in &settings.disabled_management_groups {
+            if !group_names.contains(group) {
+                return Err(NetstateError::Resource(
+                    ResourceError::UnresolvedReference {
+                        resource: KIND_DNS_SETTINGS.to_string(),
+                        resource_name: "default".to_string(),
+                        referenced_kind: KIND_GROUP.to_string(),
+                        referenced_name: group.clone(),
                     },
                 ));
             }

@@ -1,4 +1,5 @@
 pub mod client;
+pub mod dns_settings;
 pub mod errors;
 pub mod groups;
 pub mod nameserver_groups;

@@ -1,6 +1,6 @@
 # Resource reference
 
-NetState manages six kinds of NetBird resources. This section is the complete
+NetState manages seven kinds of NetBird resources. This section is the complete
 YAML reference for each one.
 
 | Resource | Managed | Declared under | Purpose |
@@ -11,6 +11,7 @@ YAML reference for each one.
 | Posture check | Yes | `posture_checks:` | Device conditions a policy can require for its source groups. |
 | Network | Yes | `networks:` | Remote address resources and the routers that advertise them. |
 | Nameserver group | Yes | `nameserver_groups:` | DNS resolvers distributed to selected groups. |
+| DNS settings | Yes | `dns_settings:` | Account-level DNS management switch (singleton). |
 
 ## Dependency order
 
@@ -22,6 +23,7 @@ flowchart LR
     P --> N["networks"]
     G --> N
     G --> D["nameserver groups"]
+    G --> S["DNS settings"]
 ```
 
 - A group can only reference peers that are declared under `peers:`.
@@ -32,6 +34,7 @@ flowchart LR
   `groups:`. A network router can reference a declared peer or declared peer
   groups.
 - A nameserver group's distribution groups must be declared under `groups:`.
+- DNS settings' disabled-management groups must be declared under `groups:`.
 - NetState validates the whole graph before it calls the NetBird API.
 
 ## How to read these pages
@@ -127,6 +130,10 @@ nameserver_groups:
         port: 53
     groups: [prod-servers]
     primary: true
+
+dns_settings:
+  disabled_management_groups:
+    - admins
 ```
 
 ## Pages
@@ -137,3 +144,4 @@ nameserver_groups:
 - [Posture checks](posture-checks.md): device conditions and policy references.
 - [Networks](networks.md): address resources, routers, and nested drift behavior.
 - [Nameserver groups](nameserver-groups.md): DNS resolvers and distribution groups.
+- [DNS settings](dns-settings.md): account-level DNS management switches.

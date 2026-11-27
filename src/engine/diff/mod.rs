@@ -1,9 +1,11 @@
+mod dns_settings;
 mod groups;
 mod nameserver_groups;
 mod networks;
 mod policies;
 mod posture_checks;
 
+pub use dns_settings::{classify_dns_settings, live_dns_settings_spec};
 pub use groups::classify_groups;
 pub use nameserver_groups::{
     classify_nameserver_groups, live_nameserver_group_spec, summarize_nameserver_group_spec,

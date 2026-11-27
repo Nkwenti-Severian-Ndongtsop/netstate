@@ -201,6 +201,7 @@ async fn creates_posture_check_and_resolves_policy_reference() {
         posture_checks: vec![check("corporate", "0.28.0")],
         networks: vec![],
         nameserver_groups: vec![],
+        dns_settings: None,
     };
     let mut ledger = Ledger::default();
 
@@ -251,6 +252,7 @@ async fn policy_posture_reference_requires_posture_check_scope() {
         posture_checks: vec![check("corporate", "0.28.0")],
         networks: vec![],
         nameserver_groups: vec![],
+        dns_settings: None,
     };
     let tool = ToolConfig {
         resources: vec!["group".to_string(), "policy".to_string()],
