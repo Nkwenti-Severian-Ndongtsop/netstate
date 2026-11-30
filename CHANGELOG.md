@@ -8,6 +8,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 This file is generated automatically by [`git-cliff`](https://git-cliff.org) from
 the git history. Do not edit it by hand: commit messages are the source of truth.
 
+## [Unreleased]
+
+### Fixed
+
+- Authenticate cosign for chart signing and sign by digest _(release)_ ([`17522fc`](https://github.com/Nkwenti-Severian-Ndongtsop/netstate/commit/17522fcf391d999d472c8a9d9b14004d9b539626))
+
 ## [0.7.0] - 2026-11-30
 
 ### Added
