@@ -147,7 +147,7 @@ netstate review
 netstate review --discard network/office
 ```
 
-Enable the kind in `netstate.config.json`:
+Enable the resource in `netstate.config.json`:
 
 ```json
 { "resources": ["group", "policy", "network"] }

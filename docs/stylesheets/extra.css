@@ -143,16 +143,19 @@ body {
   padding: 0.55em 1.2em;
 }
 
-.md-typeset .md-button--primary {
-  background-color: var(--ns-orange);
-  border-color: var(--ns-orange);
-  color: #0a0a0a;
+.md-typeset .md-button--primary,
+.md-typeset .md-button--primary:link,
+.md-typeset .md-button--primary:visited {
+  background-color: var(--ns-orange) !important;
+  border-color: var(--ns-orange) !important;
+  color: #ffffff !important;
 }
 
-.md-typeset .md-button--primary:hover {
-  background-color: var(--ns-orange-dark);
-  border-color: var(--ns-orange-dark);
-  color: #ffffff;
+.md-typeset .md-button--primary:hover,
+.md-typeset .md-button--primary:focus {
+  background-color: var(--ns-orange-dark) !important;
+  border-color: var(--ns-orange-dark) !important;
+  color: #ffffff !important;
 }
 
 .md-typeset .md-button:not(.md-button--primary) {

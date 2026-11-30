@@ -233,13 +233,14 @@ policies:
 Rules:
 
 - Every name must be declared under `posture_checks:`.
-- The `posture_check` kind must be in the tool config's `resources` list.
+- `posture_check` must be in the tool config's `resources` list.
 - A policy may reference several posture checks. All of them must pass.
 - Names in the list must be unique.
 
-If `posture_check` is not in `resources`, NetState refuses to reconcile a policy
-that declares `source_posture_checks`, rather than silently clearing the
-references.
+Posture checks are only reconciled when `posture_check` is in `resources`.
+NetState refuses to run when posture checks are declared but the resource is out
+of scope, rather than silently ignoring them. It also refuses to reconcile a
+policy that declares `source_posture_checks` without that scope.
 
 ## Drift behavior
 

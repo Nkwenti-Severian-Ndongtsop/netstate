@@ -58,7 +58,7 @@ notifications.
 
 ## The message
 
-NetState sends a concise Discord embed with the resource kind and name, what
+NetState sends a concise Discord embed with the resource type and name, what
 drifted, and how to resolve it.
 
 ```text

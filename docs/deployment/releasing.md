@@ -72,12 +72,21 @@ docker pull ghcr.io/nkwenti-severian-ndongtsop/netstate:0.7.0
 Chart:
 
 ```sh
+kubectl create namespace netstate --dry-run=client -o yaml | kubectl apply -f -
+
+kubectl -n netstate create secret generic netstate-secrets \
+  --from-literal=token="$NETBIRD_API_TOKEN"
+
 helm upgrade --install netstate \
   oci://ghcr.io/nkwenti-severian-ndongtsop/charts/netstate \
   --version 0.7.0 \
-  --namespace netstate --create-namespace \
+  --namespace netstate \
   --set existingSecret.name=netstate-secrets
 ```
+
+Add `--from-literal=discord-webhook="$NETSTATE_DISCORD_WEBHOOK"` to the Secret
+for Discord alerts. See [Kubernetes and Helm](kubernetes.md#credentials) for
+Secret-manager options.
 
 The chart `appVersion` is set to the release version, so `image.tag` defaults to
 the matching image automatically.

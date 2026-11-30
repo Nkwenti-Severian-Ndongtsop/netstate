@@ -32,7 +32,7 @@ ships multi-arch, signed images with SBOM/provenance attestations.
 
 ### Distribution
 
-- A static musl binary in a 7.93 MB `scratch` image.
+- A static musl binary in a ~9 MB `scratch` image, built for `amd64` and `arm64`.
 - A Helm chart with a Sync-hook Job, ConfigMap, Secret, PVC, optional
   ServiceAccount, and hardened pod security.
 - Discord notifications for new pending manual changes, with deduplication.
@@ -84,5 +84,5 @@ every change.
 
 - Try the [getting started guide](getting-started.md) and report friction.
 - Open an issue with a clear reproduction and the `RUST_LOG=debug` output.
-- Suggest a resource kind or workflow that would make NetState more useful for
+- Suggest a resource or workflow that would make NetState more useful for
   your team.

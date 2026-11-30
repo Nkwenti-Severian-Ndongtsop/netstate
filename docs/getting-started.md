@@ -10,7 +10,8 @@ You need:
 - A NetBird account and an API token. Create one in the NetBird dashboard under
   **Account > Personal access tokens**.
 - The peers you want to manage already enrolled in NetBird. NetState never
-  creates peers. It reconciles group membership and policies.
+  creates peers. It reconciles groups, policies, posture checks, networks, DNS,
+  and setup keys.
 - A terminal. The examples use `sh`, but the binary also runs on macOS and
   Windows.
 
@@ -28,11 +29,27 @@ You need:
 
 === "Docker"
 
+    Use the published multi-arch image (`linux/amd64` and `linux/arm64`):
+
+    ```sh
+    docker run --rm ghcr.io/nkwenti-severian-ndongtsop/netstate:0.7.0 --version
+    ```
+
+    Mount your config directory at `/config` and pass the token for real runs:
+
+    ```sh
+    docker run --rm \
+      -e NETBIRD_API_TOKEN \
+      -v "$PWD:/config" \
+      ghcr.io/nkwenti-severian-ndongtsop/netstate:0.7.0 plan
+    ```
+
+    Or build it locally:
+
     ```sh
     git clone https://github.com/Nkwenti-Severian-Ndongtsop/netstate.git
     cd netstate
     docker build -t netstate:local .
-    docker run --rm netstate:local --version
     ```
 
 === "Helm"
@@ -77,7 +94,7 @@ What these fields mean:
 
 | Field | Purpose |
 | --- | --- |
-| `resources` | The kinds NetState manages. Use `group` and `policy`. Peers are read-only. |
+| `resources` | The resources NetState manages. This guide uses `group` and `policy`; add `posture_check`, `network`, `nameserver_group`, `dns_settings`, or `setup_key` as you adopt them. Peers are read-only. |
 | `manualChanges.mode` | `review` stages dashboard changes for a decision. `reject` reverts them automatically. |
 | `stateFile` | Where the review ledger is stored. The default is `state.json`. |
 
@@ -136,6 +153,10 @@ A few rules to remember:
   the first rule, so NetState rejects multi-rule policies up front.
 - Names may contain any non-empty string, including spaces and unicode.
 
+This example is intentionally minimal: it only manages groups and policies.
+The [resource reference](resources/index.md) covers all eight resources, including
+posture checks, networks, DNS nameserver groups, DNS settings, and setup keys.
+
 For every field and its rules, see the [resource reference](resources/index.md).
 
 ## 5. Validate the files
@@ -173,9 +194,9 @@ plan:
 netstate apply
 ```
 
-NetState creates missing groups and policies, restores declared membership, and
-respects the decisions in the ledger. It does not delete manual resources unless
-you explicitly discard them.
+NetState creates missing resources, restores declared state, and respects the
+decisions in the ledger. It does not delete manual policies, networks, DNS, or
+setup keys unless you explicitly discard them.
 
 To apply and fail the command while any manual change is still pending, use:
 
@@ -209,7 +230,7 @@ netstate review --discard admins
 ```
 
 You can resolve everything at once with `--keep-all` or `--discard-all`. Use a
-kind-qualified key such as `group/admins` or `policy/allow-ssh` when a bare name
+resource-qualified key such as `group/admins` or `policy/allow-ssh` when a bare name
 is ambiguous.
 
 ## 9. Inspect history
@@ -234,4 +255,7 @@ netstate history --manual-kept
 - Deploy with [Kubernetes and Helm](deployment/kubernetes.md) for GitOps.
 - Add [Discord notifications](deployment/notifications.md) for new manual
   changes.
+- Read [Setup keys](resources/setup-keys.md) before managing enrollment tokens;
+  their secrets need special care.
+- Verify releases with [Supply chain](deployment/supply-chain.md).
 - Check [Troubleshooting](deployment/troubleshooting.md) if something fails.

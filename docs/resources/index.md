@@ -1,6 +1,6 @@
 # Resource reference
 
-NetState manages eight kinds of NetBird resources. This section is the complete
+NetState manages eight NetBird resources. This section is the complete
 YAML reference for each one.
 
 | Resource | Managed | Declared under | Purpose |
@@ -63,7 +63,7 @@ Every resource has a `name`:
 - It must be non-empty.
 - Any non-empty string is accepted, including spaces, symbols, unicode, and
   slashes. This matches NetBird's own rule.
-- Names must be unique within their kind.
+- Names must be unique within their resource type.
 - Names are how NetState matches declared resources to live ones, so changing a
   name is the same as deleting one resource and creating another.
 

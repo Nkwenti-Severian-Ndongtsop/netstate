@@ -24,7 +24,7 @@ resource.
 
 | Item | Value |
 | --- | --- |
-| Image | 7.93 MB |
+| Image | about 9 MB |
 | Base | `scratch`, with no shell, no CA bundle, and no glibc |
 | Binary | about 5.1 MB, static and stripped |
 | First pull | about 194 ms from a local registry |
@@ -81,7 +81,8 @@ Never commit real values. Pass them at install time or use a secret manager.
 | Check | Result |
 | --- | --- |
 | Chart installs with Helm | Passed |
-| Image built from the repo `Dockerfile` | 7.93 MB, musl and `scratch` |
+| Image built from the repo `Dockerfile` | about 9 MB, musl and `scratch` |
+| Multi-arch image | `linux/amd64` and `linux/arm64` |
 | Sync-hook Job runs `apply` | Passed |
 | PVC keeps the ledger across runs | Passed |
 | Discord notification is sent | Passed |

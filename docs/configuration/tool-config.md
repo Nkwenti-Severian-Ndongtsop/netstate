@@ -22,7 +22,15 @@ netstate --config ./netstate.config.json ./server.yaml plan
 
 ```json
 {
-  "resources": ["group", "posture_check", "policy"],
+  "resources": [
+    "group",
+    "posture_check",
+    "policy",
+    "network",
+    "nameserver_group",
+    "dns_settings",
+    "setup_key"
+  ],
   "manualChanges": { "mode": "review" },
   "stateFile": "state.json",
   "netbird": {
@@ -47,7 +55,7 @@ netstate --config ./netstate.config.json ./server.yaml plan
 **Default:** `[]`  
 **Values:** `"group"`, `"posture_check"`, `"policy"`, `"network"`, `"nameserver_group"`, `"dns_settings"`, `"setup_key"`
 
-The resource kinds NetState manages.
+The resources NetState manages.
 
 ```json
 { "resources": ["group", "posture_check", "policy"] }
@@ -60,14 +68,13 @@ Peers are always read-only. NetState reads them to reconcile group membership,
 but it never creates or deletes them. You may include `"peer"` without an error,
 but it has no effect.
 
-The recommended value is `["group", "posture_check", "policy"]` when you manage
-posture checks, or `["group", "policy"]` otherwise. Add `"network"` to manage
-NetBird networks, their address resources, and their routers. A policy that
-declares `source_posture_checks` requires `"posture_check"` in this list;
-network and policy references must resolve to declared groups/peers. Add
-`"nameserver_group"` to manage DNS nameserver groups, and `"dns_settings"` for
-the account-level DNS singleton. NetState refuses to reconcile a declaration
-whose dependencies are out of scope rather than silently dropping references.
+List every resource type you want NetState to manage. A common baseline is
+`["group", "posture_check", "policy"]`; add `"network"`,
+`"nameserver_group"`, `"dns_settings"`, and `"setup_key"` as you adopt them. A
+policy that declares `source_posture_checks` requires `"posture_check"` in this
+list, and network/policy references must resolve to declared groups and peers.
+NetState refuses to reconcile a declaration whose dependencies are out of scope
+rather than silently dropping references.
 
 ### `manualChanges.mode`
 

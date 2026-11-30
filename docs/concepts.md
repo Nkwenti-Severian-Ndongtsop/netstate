@@ -24,11 +24,11 @@ flowchart LR
     C --> M["Manual drift<br/>stage for review"]
 ```
 
-## Resource kinds
+## Resources
 
-NetState works with eight kinds of resources:
+NetState works with eight resources:
 
-| Kind | Managed by NetState | What it represents |
+| Resource | Managed by NetState | What it represents |
 | --- | --- | --- |
 | `group` | Yes | A named collection of peers. |
 | `peer` | No, read-only | A device enrolled in NetBird. |
@@ -46,6 +46,8 @@ Groups, policies, posture checks, networks, nameserver groups, DNS settings, and
 setup keys are managed. NetState creates missing ones, restores their declared
 configuration, and removes manual resources when you ask it to.
 
+DNS settings is a singleton. Its ledger key is `dns_settings/default`.
+
 ## How a resource is classified
 
 Every resource ends up in one of these states:
@@ -53,7 +55,7 @@ Every resource ends up in one of these states:
 | Status | Meaning | What `apply` does |
 | --- | --- | --- |
 | **In sync** | Live matches declared. | Nothing. |
-| **Declared new** | Declared, not live, and never applied before. | Creates it. |
+| **Declared new** | Declared, not live, and never applied before. | Creates or writes it. |
 | **Manual new** | Live but not declared. | Stages it as `pending` in review mode. |
 | **Manual modified** | Declared and live, but the live configuration differs. | Stages it as `pending` in review mode. |
 | **Manual deleted** | Declared and previously applied, but missing live. | Stages it as `pending` in review mode. |
@@ -111,22 +113,33 @@ This is the mode for teams that want visibility and control.
 
 NetState treats manual changes as mistakes and reverts them automatically:
 
-- A modified declared group or policy is restored.
-- A deleted declared group or policy is recreated.
-- A manual-new group is deleted.
-- A manual-new policy is **never** deleted automatically, even in reject mode.
-  Removing a firewall rule by accident is too dangerous. Use an explicit
-  `review --discard` if you really want it gone.
+- A modified declared resource is restored.
+- A deleted declared resource is recreated. Setup keys are recreated with a new
+  secret.
+- A manual-new group or posture check is deleted.
+- Manual-new policies, networks, nameserver groups, and setup keys are
+  **never** deleted automatically, even in reject mode. Removing access, DNS,
+  or enrollment tokens by accident is too dangerous. Use an explicit
+  `review --discard` if you really want one gone.
 
 ## Apply order and dependencies
 
-NetState applies groups before policies. Policies reference groups, so the
-group must exist first.
+NetState applies resources in dependency order:
 
-Peers are read-only, so there is no peer apply step. Group membership is
-reconciled as part of the group.
+1. Posture checks
+2. Groups
+3. Setup keys
+4. DNS settings
+5. Nameserver groups
+6. Networks
+7. Policies
 
-Within a kind, NetState plans every resource first, runs the network writes
+Policies reference groups and posture checks, so those must exist first.
+Networks and DNS resources reference groups (and routers reference peers), so
+groups are reconciled before them. Peers are read-only, so there is no peer
+apply step; group membership is reconciled as part of the group.
+
+Within each resource type, NetState plans every resource first, runs the network writes
 concurrently, and only then commits the ledger. If a write fails, the ledger is
 not updated, so you never end up with a half-recorded state.
 
@@ -142,7 +155,9 @@ scheduled runs.
 
 - It does not create or delete peers. Install the NetBird agent on a device to
   enroll it.
-- It does not delete manual policies automatically.
+- It does not delete manual policies, networks, nameserver groups, or setup keys
+  automatically.
+- It does not manage the legacy routes API; networks are the supported model.
 - It does not accept policies with more than one rule, because the NetBird API
   currently applies only the first rule.
 - It never stores or logs setup-key secrets; see

@@ -20,15 +20,26 @@ day-two operations.
 
 ### From GHCR (recommended)
 
-The chart is published as an OCI artifact:
+The chart is published as an OCI artifact. Create the namespace and Secret
+first, then install:
 
 ```sh
+kubectl create namespace netstate --dry-run=client -o yaml | kubectl apply -f -
+
+kubectl -n netstate create secret generic netstate-secrets \
+  --from-literal=token="$NETBIRD_API_TOKEN"
+
 helm upgrade --install netstate \
   oci://ghcr.io/nkwenti-severian-ndongtsop/charts/netstate \
   --version 0.7.0 \
-  --namespace netstate --create-namespace \
+  --namespace netstate \
   --set existingSecret.name=netstate-secrets
 ```
+
+Add `--from-literal=discord-webhook="$NETSTATE_DISCORD_WEBHOOK"` to the Secret
+to enable Discord alerts. If you already manage the Secret with External
+Secrets, SealedSecrets, or SOPS, create it there and run only the `helm`
+command.
 
 The image tag defaults to the chart `appVersion`, which is `0.7.0` for this
 release.
@@ -36,8 +47,13 @@ release.
 ### From a local checkout
 
 ```sh
+kubectl create namespace netstate --dry-run=client -o yaml | kubectl apply -f -
+
+kubectl -n netstate create secret generic netstate-secrets \
+  --from-literal=token="$NETBIRD_API_TOKEN"
+
 helm upgrade --install netstate charts/netstate \
-  --namespace netstate --create-namespace \
+  --namespace netstate \
   --set existingSecret.name=netstate-secrets
 ```
 
@@ -120,7 +136,7 @@ for the NetBird resources.
 
 | Value | Type | Default | Description |
 | --- | --- | --- | --- |
-| `toolConfig.resources` | list | `["group", "policy"]` | Managed resource kinds. Add `"posture_check"`, `"network"`, `"nameserver_group"`, `"dns_settings"`, or `"setup_key"` to manage those resources. |
+| `toolConfig.resources` | list | `["group", "policy"]` | Managed resources. Add `"posture_check"`, `"network"`, `"nameserver_group"`, `"dns_settings"`, or `"setup_key"` to manage those resources. |
 | `toolConfig.manualChanges.mode` | string | `review` | `review` or `reject`. |
 | `toolConfig.netbird.managementUrl` | string | `""` | Empty means `https://api.netbird.io`. |
 | `toolConfig.stateFile` | string | `/state/state.json` | Ledger path inside the container. |

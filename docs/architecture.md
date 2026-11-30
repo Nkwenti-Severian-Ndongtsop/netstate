@@ -8,7 +8,7 @@ easy to run on a laptop, in CI, or as a short-lived Kubernetes Job.
 - **One binary.** No server, no database, no sidecar.
 - **Safe reconciliation.** Manual changes are recorded, not silently
   overwritten.
-- **Small footprint.** A static binary in a `scratch` image.
+- **Small footprint.** A static binary in a multi-arch `scratch` image.
 - **Clear failure modes.** Typed errors and structured logs.
 - **GitOps friendly.** The declared state lives in git, and the runtime can be
   a Sync-hook Job.
@@ -19,7 +19,7 @@ easy to run on a laptop, in CI, or as a short-lived Kubernetes Job.
 | --- | --- |
 | CLI | Parses commands and global flags. Entry point for every run. |
 | Config loader | Reads `server.yaml` and `netstate.config.json`. Supports a single file or a merged directory. |
-| Dependency validator | Checks field rules, duplicate names, and references between peers, groups, and policies. Runs before any API call. |
+| Dependency validator | Checks field rules, duplicate names, and references across peers, groups, policies, posture checks, networks, DNS, and setup keys. Runs before any API call. |
 | API client | Async client for the NetBird management API, with retries and typed errors. |
 | Scan and diff engine | Fetches live state, classifies each resource, and stages manual changes. |
 | Apply engine | Creates, updates, and deletes resources in dependency order, with bounded concurrency. |
@@ -51,8 +51,8 @@ flowchart TD
 
 1. **Load and validate.** Parse the config and check the whole graph. No network
    calls happen until validation passes.
-2. **Fetch live state.** Read groups, peers, policies, and posture checks in
-   parallel.
+2. **Fetch live state.** Read groups, peers, policies, posture checks, networks,
+   nameserver groups, DNS settings, and setup keys in parallel.
 3. **Classify.** Compare declared and live state. Each resource becomes in sync,
    declared new, manual new, manual modified, or manual deleted.
 4. **Stage.** Record new manual changes as `pending` in the ledger.
@@ -65,9 +65,11 @@ exactly the same way.
 
 ## Ordering and concurrency
 
-Posture checks and groups are reconciled before policies, because policies
-reference both. Within each kind, NetState plans every resource first, runs the
-writes with a bounded concurrency of eight, and then commits the ledger.
+Posture checks and groups are reconciled first. Setup keys, DNS settings,
+nameserver groups, and networks then resolve group references, and policies are
+reconciled last because they reference groups and posture checks. Within each
+resource type, NetState plans every resource first, runs the writes with a
+bounded concurrency of eight, and then commits the ledger.
 
 If a write fails, the batch is abandoned and the ledger is not updated. You
 never get a ledger that claims a write succeeded when it did not.
@@ -89,10 +91,12 @@ cannot leave a truncated ledger.
 
 - Validation runs before any network call.
 - A manual change is never overwritten while it is `pending`.
-- Manual-new policies are never deleted automatically.
+- Manual-new policies, networks, nameserver groups, and setup keys are never
+  deleted automatically.
 - Deleting a resource that is already gone is treated as success.
 - Retries are limited and use backoff, including `Retry-After` for rate limits.
-- Secrets are redacted from debug logs.
+- Secrets are redacted from debug logs, and setup-key plaintext is never stored
+  or logged.
 
 ## Deployment shape
 

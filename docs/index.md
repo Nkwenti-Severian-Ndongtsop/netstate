@@ -1,15 +1,28 @@
 <div class="ns-hero" markdown>
-<span class="ns-eyebrow">Declarative NetBird reconciliation</span>
+<span class="ns-eyebrow">Declarative NetBird reconciliation · v0.7.0</span>
 
 # NetState
 
-Keep your NetBird groups, peer membership, access policies, and posture checks
-in sync with YAML in git. Dashboard changes become reviewable events instead of
-silent surprises.
+Keep your entire NetBird organization in sync with YAML in git: groups, peer
+membership, policies, posture checks, networks, DNS, and setup keys. Dashboard
+changes become reviewable events instead of silent surprises.
 
 [Get started](getting-started.md){ .md-button .md-button--primary }
-[Deploy with Helm](deployment/kubernetes.md){ .md-button }
+[Resource reference](resources/index.md){ .md-button }
 </div>
+
+## What you can manage
+
+| Resource | Declared under | What NetState reconciles |
+| --- | --- | --- |
+| [Groups](resources/groups.md) | `groups:` | Name, description, and peer membership. |
+| [Peers](resources/peers.md) | `peers:` | Read-only. NetState never creates or deletes a peer. |
+| [Policies](resources/policies.md) | `policies:` | Firewall rules, groups, and posture-check references. |
+| [Posture checks](resources/posture-checks.md) | `posture_checks:` | Client, OS, location, network, process, and certificate conditions. |
+| [Networks](resources/networks.md) | `networks:` | Address resources and the routers that advertise them. |
+| [Nameserver groups](resources/nameserver-groups.md) | `nameserver_groups:` | Primary and match-domain DNS resolvers. |
+| [DNS settings](resources/dns-settings.md) | `dns_settings:` | Account-level disabled-management groups. |
+| [Setup keys](resources/setup-keys.md) | `setup_keys:` | Enrollment tokens, revocation, and auto-groups. Secrets are never stored. |
 
 ## Why NetState
 
@@ -23,12 +36,12 @@ silent surprises.
 
 - :material-source-branch: **GitOps native**
 
-    Declare groups, peers, and policies in YAML, review them in a pull request,
-    and let ArgoCD or CI run a short reconcile Job. No always-on server.
+    Declare your organization in YAML, review it in a pull request, and let
+    ArgoCD or CI run a short reconcile Job. No always-on server.
 
 - :material-feather: **Tiny footprint**
 
-    The production image is 7.93 MB. The reconcile Job requests 50m CPU and
+    The production image is about 9 MB. The reconcile Job requests 50m CPU and
     32 MiB of memory, runs for a few seconds, and then disappears.
 
 - :material-bell-ring: **Useful alerts**
@@ -75,22 +88,34 @@ flowchart LR
 === "Docker"
 
     ```sh
-    docker build -t netstate:local .
     docker run --rm \
       -e NETBIRD_API_TOKEN \
       -v "$PWD:/config" \
-      netstate:local plan
+      ghcr.io/nkwenti-severian-ndongtsop/netstate:0.7.0 plan
     ```
+
+    The published image is multi-arch (`linux/amd64`, `linux/arm64`), signed
+    with cosign, and carries SBOM/provenance attestations.
 
 === "Helm"
 
     ```sh
+    kubectl create namespace netstate --dry-run=client -o yaml | kubectl apply -f -
+
+    kubectl -n netstate create secret generic netstate-secrets \
+      --from-literal=token="$NETBIRD_API_TOKEN"
+
     helm upgrade --install netstate \
       oci://ghcr.io/nkwenti-severian-ndongtsop/charts/netstate \
       --version 0.7.0 \
-      --namespace netstate --create-namespace \
+      --namespace netstate \
       --set existingSecret.name=netstate-secrets
     ```
+
+    Add `--from-literal=discord-webhook="$NETSTATE_DISCORD_WEBHOOK"` to the
+    Secret to enable Discord alerts. The
+    [Kubernetes guide](deployment/kubernetes.md) covers Secret managers and the
+    chart-created Secret alternative.
 
 ## Documentation map
 
@@ -111,7 +136,8 @@ flowchart LR
 
 - [Resource reference](resources/index.md)
 
-    Complete YAML references for groups, peers, and policies.
+    Complete YAML references for groups, peers, policies, posture checks,
+    networks, DNS, and setup keys.
 
 - [CLI reference](cli-reference.md)
 
@@ -121,28 +147,31 @@ flowchart LR
 
     Install the chart, configure secrets, review changes, and size the Job.
 
+- [Supply chain](deployment/supply-chain.md)
+
+    Verify multi-arch images and cosign signatures.
+
 - [Troubleshooting](deployment/troubleshooting.md)
 
     Fix the most common API, configuration, and cluster problems.
-
-- [Releasing](deployment/releasing.md)
-
-    How the image and chart are published to GitHub Container Registry.
 
 </div>
 
 ## Production ready
 
-- **Safe by default.** Policies are never deleted automatically. Re-running
-  `apply` is a no-op when everything is in sync.
+- **Safe by default.** Re-running `apply` is a no-op when everything is in sync.
+  Manual policies, networks, DNS, and setup keys are never deleted automatically;
+  removal requires an explicit `review --discard`.
 - **Explicit review.** `review --keep` adopts a manual change. `review
   --discard` restores the declared state.
 - **Typed API errors.** Authentication, validation, conflicts, and rate limits
   are reported with the NetBird error message.
 - **Small and static.** The image uses musl and `scratch`. It contains only the
   binary, with no shell and no package manager.
-- **Tested.** The project has unit, integration, CLI, and end-to-end tests, plus
-  a local CI mirror in `scripts/ci-check.sh`.
+- **Signed supply chain.** Multi-arch images with SBOM/provenance attestations
+  and keyless cosign signatures for the image and chart.
+- **Tested.** 265 unit, integration, CLI, and end-to-end tests, plus a local CI
+  mirror in `scripts/ci-check.sh`.
 
 !!! tip "New to NetState?"
     Start with [Getting started](getting-started.md). It takes about ten

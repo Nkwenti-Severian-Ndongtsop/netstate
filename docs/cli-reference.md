@@ -31,7 +31,7 @@ makes no API calls and changes nothing.
 On success it prints:
 
 ```text
-Validation passed: 3 groups, 4 peers, 2 policies.
+Validation passed: 3 groups, 4 peers, 2 policies, 0 posture checks, 0 networks, 0 nameserver groups, 0 dns settings, 0 setup keys.
 ```
 
 ### `plan`
@@ -145,9 +145,9 @@ netstate review --keep-all              # adopt everything pending
 netstate review --discard-all           # revert everything pending
 ```
 
-`<NAME>` can be a bare resource name or a kind-qualified key such as `group/x`
-or `policy/y`. Bare names are resolved across every tracked kind. If a bare name
-matches more than one kind, NetState asks you to qualify it.
+`<NAME>` can be a bare resource name or a resource-qualified key such as `group/x`
+or `policy/y`. Bare names are resolved across every tracked resource type. If a bare name
+matches more than one resource type, NetState asks you to qualify it.
 
 Decisions are mutable. You can review an entry again before the next `apply`.
 Resources tracked as applied and in sync cannot be reviewed.

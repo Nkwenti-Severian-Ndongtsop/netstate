@@ -69,7 +69,8 @@ human, and permanently recorded.
 ## Non-goals
 
 - NetState is not a NetBird deployment or agent-management tool.
-- It does not manage routes, DNS, setup keys, or posture checks yet. See the
+- It does not manage the legacy routes API; use networks instead. It also does
+  not manage SSO, billing, or organization settings. See the
   [roadmap](roadmap.md).
 - It does not create peers. Peers must already be enrolled, and NetState manages
   their group membership.

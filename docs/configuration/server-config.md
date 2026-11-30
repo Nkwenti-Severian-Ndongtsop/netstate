@@ -72,7 +72,7 @@ Every resource has a `name`:
 - It must be non-empty.
 - NetBird accepts any non-empty string, including spaces, symbols, unicode, and
   slashes. NetState follows the same rule.
-- Names must be unique within their kind: no two groups with the same name, no
+- Names must be unique within their resource type: no two groups with the same name, no
   two peers with the same name, and no two policies with the same name. Network
   resource names must be unique within their network; routers are matched by
   peer or peer-group identity, so duplicates are rejected. Nameserver group
@@ -132,6 +132,37 @@ posture_checks:
       os_version_check:
         linux:
           min_kernel_version: "5.10"
+
+networks:
+  - name: office
+    description: Office LAN
+    resources:
+      - name: office-subnet
+        address: 192.168.10.0/24
+        groups: [prod-servers]
+    routers:
+      - peer: web-01
+        metric: 100
+
+nameserver_groups:
+  - name: prod-dns
+    description: Production resolvers
+    nameservers:
+      - ip: 8.8.8.8
+        port: 53
+    groups: [prod-servers]
+    primary: true
+
+dns_settings:
+  disabled_management_groups: [admins]
+
+setup_keys:
+  - name: ci-runners
+    type: reusable
+    expires_in: 2592000
+    auto_groups: [prod-servers]
+    usage_limit: 10
+    ephemeral: true
 ```
 
 ## Splitting the config across files
@@ -161,7 +192,7 @@ netstate validate
 It checks:
 
 1. Field-level rules for every group, peer, policy, and posture check.
-2. Duplicate names within each kind.
+2. Duplicate names within each resource type.
 3. Duplicate entries inside lists, such as group members or rule sources.
 4. The reference graph: group members must be declared peers, policy sources
    and destinations must be declared groups, and policy posture checks must be

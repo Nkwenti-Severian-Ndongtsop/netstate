@@ -5,7 +5,7 @@ NetState reads two files:
 | File | Purpose |
 | --- | --- |
 | `server.yaml` | The NetBird resources you want. This is your declared state. |
-| `netstate.config.json` | How NetState behaves: which kinds it manages, how it handles manual changes, where the ledger lives, and how it connects to NetBird. |
+| `netstate.config.json` | How NetState behaves: which resources it manages, how it handles manual changes, where the ledger lives, and how it connects to NetBird. |
 
 They serve different jobs. Keep the server config focused on NetBird resources
 and keep secrets and runtime settings in the tool config or environment.

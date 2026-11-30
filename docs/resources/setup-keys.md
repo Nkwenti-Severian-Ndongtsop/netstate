@@ -86,7 +86,7 @@ netstate apply server.yaml
 netstate review
 ```
 
-Enable the kind:
+Enable the resource:
 
 ```json
 { "resources": ["group", "setup_key"] }
