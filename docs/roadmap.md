@@ -5,8 +5,8 @@ what is deliberately out of scope for now.
 
 ## Current release
 
-**v0.6.0** is the current release. It adds setup keys with lifecycle
-reconciliation and safe secret handling.
+**v0.7.0** is the current release. It hardens posture-check scope handling and
+ships multi-arch, signed images with SBOM/provenance attestations.
 
 ## Shipped
 
@@ -38,6 +38,8 @@ reconciliation and safe secret handling.
 - Discord notifications for new pending manual changes, with deduplication.
 - A tag-driven release pipeline that publishes the image and chart to GHCR and
   creates a GitHub Release.
+- Multi-architecture images (`linux/amd64`, `linux/arm64`) with SBOM/provenance
+  attestations and keyless cosign signatures for the image and chart.
 - An automated, commit-driven changelog: every release note and `CHANGELOG.md`
   is generated from the git history with `git-cliff`.
 - This documentation site.
@@ -56,11 +58,6 @@ The chart has been tested directly with Helm. The next step is an ArgoCD
 Application that watches a config repository and drives the Sync-hook Job on
 every change.
 
-### 3. Release pipeline polish
-
-- Multi-architecture images for `linux/amd64` and `linux/arm64`.
-- Image signing and SBOM attestation.
-
 ## Later
 
 - **Git write-back for the ledger.** Store `state.json` in git while excluding
@@ -74,6 +71,7 @@ every change.
 
 | Version | Highlights |
 | --- | --- |
+| `0.7.0` | Posture-check scope enforcement; multi-arch images, signing, SBOM/provenance. |
 | `0.6.0` | Setup keys: lifecycle, auto-groups, revocation, secret-safe handling. |
 | `0.5.0` | DNS settings singleton: declarative `disabled_management_groups`. |
 | `0.4.0` | DNS nameserver groups: resolvers, primary/match-domain routing, review. |

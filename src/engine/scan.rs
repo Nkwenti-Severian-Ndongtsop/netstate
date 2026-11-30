@@ -131,6 +131,17 @@ pub async fn scan(
         });
     }
 
+    // Declaring posture checks without enabling the kind would silently ignore
+    // them, so fail loudly instead.
+    if !posture_check_enabled && !server.posture_checks.is_empty() {
+        return Err(NetstateError::Unreconcilable(format!(
+            "{} posture check(s) are declared, but \"posture_check\" is not in \
+             the tool config's resources list. Add \"posture_check\" to resources, \
+             or remove the posture_checks block.",
+            server.posture_checks.len()
+        )));
+    }
+
     // A policy can only reference posture checks when NetState is allowed to
     // manage them. Failing here is clearer than silently preserving or
     // clearing the references.

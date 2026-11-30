@@ -103,6 +103,7 @@ nav:
       - Notifications: deployment/notifications.md
       - Performance: deployment/performance.md
       - Releasing: deployment/releasing.md
+      - Supply chain: deployment/supply-chain.md
       - Troubleshooting: deployment/troubleshooting.md
   - Project:
       - Architecture: architecture.md

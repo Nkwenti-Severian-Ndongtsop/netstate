@@ -76,6 +76,8 @@ are recorded in [ADRs](../../adr/README.md).
    - [x] Setup keys: lifecycle, revocation, auto-groups, secret-safe handling.
    - Later: git write-back, Kubernetes operator, Slack, richer plan output
      (see the roadmap).
+   - [x] Posture checks fail loudly when declared but out of scope.
+   - [x] Multi-arch images + SBOM/provenance attestations + keyless signing.
 
 5. **Optional, later.**
    - `--fail-on-pending` as the hard CI gate in the Job args (currently the

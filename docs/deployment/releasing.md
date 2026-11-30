@@ -18,8 +18,8 @@ The workflow lives in
 ```sh
 git checkout main
 git pull
-git tag v0.6.0
-git push origin v0.6.0
+git tag v0.7.0
+git push origin v0.7.0
 ```
 
 Pushing a `v*` tag runs the Release workflow, which:
@@ -38,7 +38,7 @@ Pushing a `v*` tag runs the Release workflow, which:
    generated changelog.
 
 You can also run it manually from **Actions > Release > Run workflow** and enter
-a version such as `0.6.0`.
+a version such as `0.7.0`.
 
 ## Changelog
 
@@ -57,7 +57,7 @@ is the source of truth for grouping.
 Regenerate locally:
 
 ```sh
-git cliff --tag v0.6.0 --output CHANGELOG.md          # full history
+git cliff --tag v0.7.0 --output CHANGELOG.md          # full history
 git cliff --latest --strip all                        # this release's notes
 ```
 
@@ -66,7 +66,7 @@ git cliff --latest --strip all                        # this release's notes
 Image:
 
 ```sh
-docker pull ghcr.io/nkwenti-severian-ndongtsop/netstate:0.6.0
+docker pull ghcr.io/nkwenti-severian-ndongtsop/netstate:0.7.0
 ```
 
 Chart:
@@ -74,7 +74,7 @@ Chart:
 ```sh
 helm upgrade --install netstate \
   oci://ghcr.io/nkwenti-severian-ndongtsop/charts/netstate \
-  --version 0.6.0 \
+  --version 0.7.0 \
   --namespace netstate --create-namespace \
   --set existingSecret.name=netstate-secrets
 ```
@@ -88,7 +88,13 @@ the matching image automatically.
   `Cargo.lock` are all set to the Git tag. The release workflow enforces this.
 - Tags are immutable. Do not re-push an existing version. Cut a new one.
 - `0.1.1` and later include the TLS advisory fixes. Prefer the newest release.
-- `0.6.0` is the current release.
+- `0.7.0` is the current release.
+
+## Supply chain
+
+The release pipeline builds `linux/amd64` and `linux/arm64` images, attaches
+SBOM and provenance attestations, and signs both the image and the chart with
+keyless cosign. See [Supply chain](supply-chain.md) for verification commands.
 
 ## Package visibility
 
@@ -96,8 +102,8 @@ The GHCR packages are public, so `docker pull` and `helm pull` work without
 authentication:
 
 ```sh
-docker pull ghcr.io/nkwenti-severian-ndongtsop/netstate:0.6.0
-helm pull oci://ghcr.io/nkwenti-severian-ndongtsop/charts/netstate --version 0.6.0
+docker pull ghcr.io/nkwenti-severian-ndongtsop/netstate:0.7.0
+helm pull oci://ghcr.io/nkwenti-severian-ndongtsop/charts/netstate --version 0.7.0
 ```
 
 If you fork the project and create new packages, remember that GHCR packages are
@@ -108,7 +114,8 @@ change its visibility to **Public** if you want anonymous pulls.
 
 - Actions are enabled for the repository.
 - The workflow uses the built-in `GITHUB_TOKEN`, which has `packages: write` and
-  `contents: write` as declared in the workflow. No personal token is needed.
+  `contents: write`, plus `id-token: write` for keyless cosign signing. No
+  personal token or signing secret is needed.
 - For the documentation site, enable **Settings > Pages > Source: GitHub
   Actions**. Pages requires a public repository or a plan that supports Pages
   for private repositories. The Docs workflow builds on every change and deploys
@@ -116,10 +123,8 @@ change its visibility to **Public** if you want anonymous pulls.
 
 ## What is not automated yet
 
-- Multi-architecture images. The build is `linux/amd64` today. The binary is
-  static, so arm64 is a build-stage change, not an architectural one.
-- A Helm repository index. The chart is distributed as an OCI artifact instead.
-- Image signing and SBOM attestation.
+- A Helm repository index. The chart is distributed as an OCI artifact and is
+  signed with cosign.
 
 ## Related pages
 

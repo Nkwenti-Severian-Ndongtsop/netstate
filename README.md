@@ -103,6 +103,9 @@ mkdocs serve
   webhook. Repeat runs do not notify again.
 - **GitOps.** The Helm chart runs reconciliation as an ArgoCD Sync-hook Job with
   a PVC for the ledger.
+- **Supply chain.** Multi-arch `scratch` images (`amd64`/`arm64`), SBOM and
+  provenance attestations, and keyless cosign signatures for the image and
+  chart.
 
 ## Local CI check
 

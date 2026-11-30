@@ -25,6 +25,7 @@ concurrency:
 permissions:
   contents: write   # GitHub Release + changelog commit-back
   packages: write   # GHCR (image + chart)
+  id-token: write   # keyless cosign signing (Fulcio/Rekor)
 
 env:
   REGISTRY: ghcr.io
@@ -106,6 +107,8 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
+      - uses: docker/setup-qemu-action@v3
+
       - uses: docker/setup-buildx-action@v3
 
       - uses: docker/login-action@v3
@@ -126,16 +129,29 @@ jobs:
             org.opencontainers.image.description=Declarative state reconciliation for NetBird
             org.opencontainers.image.version=${{ needs.version.outputs.version }}
 
-      - uses: docker/build-push-action@v6
+      - id: build
+        uses: docker/build-push-action@v6
         with:
           context: .
           push: true
+          platforms: linux/amd64,linux/arm64
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           build-args: |
             NETSTATE_VERSION=${{ needs.version.outputs.version }}
+          # Attach signed-ready SBOM and build provenance attestations.
+          sbom: true
+          provenance: mode=max
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+      - uses: sigstore/cosign-installer@v3
+
+      - name: Sign image (keyless)
+        env:
+          IMAGE: ${{ env.REGISTRY }}/${{ needs.version.outputs.repo }}
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: cosign sign --yes "${IMAGE}@${DIGEST}"
 
   chart:
     name: Package & push Helm chart
@@ -169,6 +185,14 @@ jobs:
         run: |
           helm push dist/netstate-*.tgz \
             "oci://${{ env.REGISTRY }}/${{ needs.version.outputs.owner }}/charts"
+
+      - uses: sigstore/cosign-installer@v3
+
+      - name: Sign chart (keyless)
+        env:
+          CHART: ${{ env.REGISTRY }}/${{ needs.version.outputs.owner }}/charts/netstate
+          VERSION: ${{ needs.version.outputs.version }}
+        run: cosign sign --yes "${CHART}:${VERSION}"
 
       - uses: actions/upload-artifact@v4
         with:

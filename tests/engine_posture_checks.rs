@@ -244,6 +244,34 @@ async fn creates_posture_check_and_resolves_policy_reference() {
 }
 
 #[tokio::test]
+async fn declared_posture_checks_require_posture_check_scope() {
+    let client = common::client_for("http://127.0.0.1:1").await;
+    let config = ServerConfig {
+        groups: vec![],
+        peers: vec![],
+        policies: vec![],
+        posture_checks: vec![check("corporate", "0.28.0")],
+        networks: vec![],
+        nameserver_groups: vec![],
+        dns_settings: None,
+        setup_keys: vec![],
+    };
+    let tool = ToolConfig {
+        resources: vec!["group".to_string(), "policy".to_string()],
+        ..ToolConfig::default()
+    };
+    let mut ledger = Ledger::default();
+
+    let err = netstate::engine::scan(&client, &config, &tool, &mut ledger)
+        .await
+        .unwrap_err();
+    assert!(
+        err.to_string().contains("posture_check"),
+        "error should explain the missing scope: {err}"
+    );
+}
+
+#[tokio::test]
 async fn policy_posture_reference_requires_posture_check_scope() {
     let client = common::client_for("http://127.0.0.1:1").await;
     let config = ServerConfig {

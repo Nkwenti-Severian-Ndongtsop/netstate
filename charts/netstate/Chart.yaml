@@ -6,8 +6,8 @@ description: >-
   server.yaml checked into git, and surfaces manual dashboard changes for
   review (Discord notification + state ledger).
 type: application
-version: 0.6.0
-appVersion: "0.6.0"
+version: 0.7.0
+appVersion: "0.7.0"
 kubeVersion: ">=1.21.0-0"
 keywords:
   - netbird
@@ -23,6 +23,6 @@ maintainers:
 annotations:
   artifacthub.io/changes: |
     - kind: added
-      description: Setup keys with lifecycle, revocation, and auto-group reconciliation
-    - kind: changed
-      description: Setup-key secrets are never persisted or logged
+      description: Multi-arch (amd64/arm64) images with signed SBOM/provenance attestations
+    - kind: fixed
+      description: Declared posture checks now fail loudly when the kind is out of scope
