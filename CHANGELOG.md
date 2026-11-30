@@ -8,6 +8,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 This file is generated automatically by [`git-cliff`](https://git-cliff.org) from
 the git history. Do not edit it by hand: commit messages are the source of truth.
 
+## [0.7.0] - 2026-11-30
+
+### Added
+
+- Multi-arch signed images and posture scope hardening _(release)_ ([`2308857`](https://github.com/Nkwenti-Severian-Ndongtsop/netstate/commit/23088579ba82806361d3bec82faf03b8c7992898))
+
 ## [0.6.0] - 2026-11-27
 
 ### Added
